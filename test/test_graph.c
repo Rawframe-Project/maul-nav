@@ -209,6 +209,35 @@ static void TestOneWayAndLengths(void)
     mnavDestroyQuery(query);
 }
 
+// A context of 8 nodes keeps a node table of 16 cells, and the table
+// places point p at p times an odd number, so points 16 apart share a
+// cell: a star of 0 and its leaves 16, 32, 48 and 64 puts every node it
+// makes in the same cell, each found past the ones before it.
+static void TestNodesSharingACell(void)
+{
+    mnavQuery* query = MakeQuery(8, 1000.0f);
+    mnavGraph* graph = MakeGraph(65, 4);
+    static mnavPos3 points[65];
+    for (int32_t p = 0; p < 65; ++p)
+    {
+        points[p] = (mnavPos3){(double)p, 0.0, 0.0};
+    }
+    const mnavGraphEdge edges[4] = {Edge(0, 16, 0.0, 1, false), Edge(0, 32, 0.0, 1, false),
+                                    Edge(0, 48, 0.0, 1, false), Edge(0, 64, 0.0, 1, false)};
+    CHECK(mnavGraph_Set(graph, points, 65, edges, 4) == mnav_success, "the star");
+    mnavGraphPath path;
+    const int32_t across[3] = {16, 0, 64};
+    CHECK(mnavQuery_FindGraphPath(query, graph, 16, 64, nullptr, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 80.0 && PathIs(&path, across, 3),
+          "from leaf to leaf through the centre");
+    const int32_t back[3] = {48, 0, 32};
+    CHECK(mnavQuery_FindGraphPath(query, graph, 48, 32, nullptr, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 80.0 && PathIs(&path, back, 3),
+          "and between two others");
+    mnavDestroyGraph(graph);
+    mnavDestroyQuery(query);
+}
+
 static void TestLimitsAndEnds(void)
 {
     // A chain of 10 points 1 m apart, and point 10 beside point 0 with no
@@ -507,6 +536,7 @@ int main(void)
     TestEnteringCosts();
     TestOneWayAndLengths();
     TestLimitsAndEnds();
+    TestNodesSharingACell();
     TestChecks();
     TestMatchesDijkstra();
     return s_failures == 0 ? 0 : 1;
