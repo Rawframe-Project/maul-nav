@@ -162,12 +162,13 @@ bool mnavFlowOpen(const mnavFlowSearch* s, int32_t x, int32_t y)
     return area != mnav_areaNone && mnavIncludes(&s->field->filter, area);
 }
 
-double mnavFlowAreaCost(const mnavFlowSearch* s, int32_t cell)
+// The area of a cell of the region.
+static mnavAreaType AreaOf(const mnavFlowSearch* s, int32_t cell)
 {
     const mnavGridFlow* f = s->field;
     int32_t x = f->region.x + cell % f->region.width;
     int32_t y = f->region.y + cell / f->region.width;
-    return (double)f->filter.costs[s->areas[(size_t)y * (size_t)f->gridWidth + (size_t)x]];
+    return s->areas[(size_t)y * (size_t)f->gridWidth + (size_t)x];
 }
 
 // The heap, by cost, then by cell index.
@@ -283,7 +284,11 @@ bool mnavFlowNeighbor(const mnavFlowSearch* s, int32_t cell, int32_t d, int32_t*
 
 double mnavFlowStepCost(const mnavFlowSearch* s, int32_t from, int32_t to, double length)
 {
-    return length * (mnavFlowAreaCost(s, to) + mnavFlowAreaCost(s, from)) * 0.5;
+    const mnavQueryFilter* filter = &s->field->filter;
+    mnavAreaType a = AreaOf(s, from);
+    mnavAreaType b = AreaOf(s, to);
+    return length * ((double)filter->costs[b] + (double)filter->costs[a]) * 0.5 +
+           mnavEnterCost(filter, b, a);
 }
 
 // Reaches the neighbours of a cell done: each may step to it. A build
@@ -296,7 +301,7 @@ static void Expand(const mnavFlowSearch* s, int32_t cell)
     int32_t width = f->region.width;
     int32_t x = f->region.x + cell % width;
     int32_t y = f->region.y + cell / width;
-    double here = mnavFlowAreaCost(s, cell);
+    mnavAreaType here = AreaOf(s, cell);
     for (int32_t d = 0; d < f->directions; ++d)
     {
         int32_t dx = s_steps[d].x;
@@ -314,7 +319,10 @@ static void Expand(const mnavFlowSearch* s, int32_t cell)
         }
         mnavAreaType area = s->areas[(size_t)(y + dy) * (size_t)f->gridWidth + (size_t)(x + dx)];
         double length = (diagonal ? DIAGONAL : 1.0) * (double)f->cellSize;
-        double cost = f->costs[cell] + length * ((double)f->filter.costs[area] + here) * 0.5;
+        double cost =
+            f->costs[cell] +
+            (length * ((double)f->filter.costs[area] + (double)f->filter.costs[here]) * 0.5 +
+             mnavEnterCost(&f->filter, area, here));
         if (cost < f->costs[other])
         {
             mnavFlowLower(f, other, cost, cell);

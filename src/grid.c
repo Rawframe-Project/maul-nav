@@ -3,7 +3,8 @@
 //
 // Grid paths over the 8 neighbours or the 4: A* over weighted grids, and
 // on 8 neighbours jump point search (Harabor and Grastien, 2011) when
-// every included area costs the same, with no blocked corner cut: a
+// every included area costs the same and none costs anything to enter,
+// with no blocked corner cut: a
 // diagonal step needs both cells beside it open. Nodes, the open list and
 // the node table live in the query context's memory, which serves one
 // query at a time.
@@ -68,9 +69,9 @@ MNAV_NODISCARD static bool Open(const Grid* g, int32_t x, int32_t y)
     return area != mnav_areaNone && mnavIncludes(g->filter, area);
 }
 
-static double AreaCost(const Grid* g, int32_t x, int32_t y)
+static mnavAreaType AreaAt(const Grid* g, int32_t x, int32_t y)
 {
-    return (double)g->filter->costs[g->grid->areas[(size_t)y * (size_t)g->grid->width + (size_t)x]];
+    return g->grid->areas[(size_t)y * (size_t)g->grid->width + (size_t)x];
 }
 
 // The shortest way between two cells on an open grid, in meters: the
@@ -238,7 +239,7 @@ static void ExpandAStar(Grid* g, int32_t node)
 {
     int32_t x = g->nodes[node].x;
     int32_t y = g->nodes[node].y;
-    double here = AreaCost(g, x, y);
+    mnavAreaType here = AreaAt(g, x, y);
     for (int32_t d = 0; d < g->directions; ++d)
     {
         int32_t dx = s_steps[d].dx;
@@ -248,7 +249,10 @@ static void ExpandAStar(Grid* g, int32_t node)
             continue;
         }
         double length = (dx != 0 && dy != 0 ? DIAGONAL : 1.0) * (double)g->grid->cellSize;
-        double cost = length * (here + AreaCost(g, x + dx, y + dy)) * 0.5;
+        mnavAreaType there = AreaAt(g, x + dx, y + dy);
+        double cost =
+            length * ((double)g->filter->costs[here] + (double)g->filter->costs[there]) * 0.5 +
+            mnavEnterCost(g->filter, here, there);
         Reach(g, node, x + dx, y + dy, length, cost);
     }
 }
@@ -402,9 +406,14 @@ MNAV_NODISCARD static bool Nearer(const GridNode* nodes, int32_t a, int32_t b)
     return nodes[a].cost != nodes[b].cost ? nodes[a].cost < nodes[b].cost : a < b;
 }
 
-// The cost every included area has, or 0 when they differ.
+// The cost every included area has, or 0 when they differ or entering
+// one costs anything: jump point search skips the cells it jumps over.
 static double Uniform(const mnavQueryFilter* filter)
 {
+    if (mnavEntersDear(filter))
+    {
+        return 0.0;
+    }
     double cost = 0.0;
     for (int32_t a = 1; a < MNAV_AREA_TYPES; ++a)
     {

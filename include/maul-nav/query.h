@@ -22,6 +22,8 @@ extern "C"
 // The cheapest and dearest an area's cost may be.
 #define MNAV_MIN_AREA_COST 0.001f
 #define MNAV_MAX_AREA_COST 1000000.0f
+// The dearest entering an area may be.
+#define MNAV_MAX_ENTER_COST 1000000.0f
 
     // Which polygons a query may use and what crossing them costs, by area
     // type. Build it with mnavDefaultQueryFilter.
@@ -38,6 +40,16 @@ extern "C"
         // Bit n set when the agent may cross off-mesh links of kind n; every
         // kind by default.
         uint64_t kinds;
+        // What entering each area type costs, 0 to MNAV_MAX_ENTER_COST; 0 by
+        // default. The path, grid and graph searches and the flow fields
+        // pay it once on each step from a polygon, cell or graph edge of
+        // another area into one of this area, never for staying in it, and
+        // never for the area a path starts in; mnavQuery_FindShortestPath
+        // refuses a filter that has any. Every
+        // call that takes a filter refuses an entering cost as it does a
+        // cost per meter: NaN with mnav_errorInvalid, below 0 or past the
+        // bound, an infinity included, with mnav_errorLimit.
+        float enterCosts[MNAV_AREA_TYPES];
     } mnavQueryFilter;
 
 // The cookie mnavDefaultQueryFilter sets and every query checks.
@@ -238,7 +250,8 @@ extern "C"
         mnavPathEnd end;
         // The cost of the way searched, through the points where it crossed
         // the edges of the corridor: each step's length times the cost of
-        // the area it lies in. Each point is chosen toward the end point, so
+        // the area it lies in, and the entering cost of each area entered.
+        // Each point is chosen toward the end point, so
         // the cost from a to b may differ from the cost from b to a.
         double cost;
         // That way's length in meters; the straight path is never longer.
@@ -339,7 +352,9 @@ extern "C"
     /// searches toward the end and is not exact: its straight path is close
     /// to the shortest, which mnavQuery_FindShortestPath gives exactly. A
     /// step costs its length times the cost of the area it crosses, and the
-    /// heuristic is scaled by the cheapest included area's cost; polygons of
+    /// entering cost of the polygon it enters when that polygon's area is
+    /// another, and the heuristic is scaled by the cheapest included area's
+    /// cost; polygons of
     /// excluded areas other than the start polygon are not entered. Attached
     /// off-mesh links of included kinds are crossed at their declared cost,
     /// the heuristic scaled down to the lowest cost per meter among them.
@@ -408,7 +423,8 @@ extern "C"
     /// `mnav_errorInvalid` for a NULL argument, a point that is not finite, a
     /// polygon id that never existed, a filter not built from
     /// mnavDefaultQueryFilter or with a NaN cost or one whose included areas
-    /// differ in cost; `mnav_errorLimit` for a point more than
+    /// differ in cost or cost anything to enter; `mnav_errorLimit` for a
+    /// point more than
     /// MNAV_MAX_QUERY_DISTANCE from the navmesh's origin on an axis, or a
     /// filter cost past MNAV_MIN_AREA_COST or MNAV_MAX_AREA_COST, an infinity
     /// included; `mnav_errorStale` for a polygon id whose tile has been
@@ -996,8 +1012,10 @@ extern "C"
     /// neighbours the grid's moves name: the 8 neighbours, never across a
     /// blocked corner (a diagonal step needs both cells beside it open), or
     /// the 4 across a side. A step costs its length times the mean of its
-    /// two cells' area costs. On 8 neighbours, when every area the filter
-    /// includes costs the same, the search is jump point search, else A*
+    /// two cells' area costs, and the entering cost of the cell it steps
+    /// into when that cell's area is another. On 8 neighbours, when every
+    /// area the filter includes costs the same and none costs anything to
+    /// enter, the search is jump point search, else A*
     /// with the octile distance; on 4 it is A* with the Manhattan
     /// distance. Each keeps the context's node limit and path length, and
     /// ends as mnavQuery_FindPath does, with the path to the cell nearest

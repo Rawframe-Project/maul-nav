@@ -327,6 +327,41 @@ static void TestAreas(mnavNavFlow* field)
     }
     printf("navflow areas: %d polygons, %d in the strip, %d cut off\n", count, stripped, beyond);
     CHECK(stripped > 0 && beyond > 0 && wrong == 0, "an area left out is crossed by nothing");
+    // Entering the strip at 3: the polygons beyond it, whose ways all
+    // cross it, cost 3 more; those in it, which only leave it, cost what
+    // they did; those before it cost what they did or, when their way takes
+    // the jump out of the strip, 3 more. None pays twice.
+    static double costs[4096];
+    CHECK(mnavNavFlow_Build(field, navmesh, &goal, 1, nullptr) == mnav_success, "built");
+    for (int32_t i = 0; i < count; ++i)
+    {
+        mnavPolygonFlow f;
+        CHECK(mnavNavFlow_GetFlow(field, navmesh, ids[i], &f) == mnav_success, "read");
+        costs[i] = f.cost;
+    }
+    filter = mnavDefaultQueryFilter();
+    filter.enterCosts[5] = 3.0f;
+    CHECK(mnavNavFlow_Build(field, navmesh, &goal, 1, &filter) == mnav_success, "built");
+    int32_t dearer = 0;
+    wrong = 0;
+    for (int32_t i = 0; i < count; ++i)
+    {
+        mnavAreaType area = 0;
+        mnavPolygonFlow f;
+        CHECK(mnavPolygon_GetArea(navmesh, ids[i], &area) == mnav_success &&
+                  mnavNavFlow_GetFlow(field, navmesh, ids[i], &f) == mnav_success,
+              "read");
+        // A polygon beside the strip heads for a portal on its side, at
+        // x = 24: by its portal it may lie on either side.
+        mnavPos3 m = Middle(&f);
+        bool same = f.cost == costs[i];
+        bool more = isfinite(costs[i]) && fabs(f.cost - (costs[i] + 3.0)) <= 1e-9 * (1.0 + f.cost);
+        dearer += more ? 1 : 0;
+        wrong += area == 5    ? (same ? 0 : 1)
+                 : m.x > 24.0 ? (more || !isfinite(costs[i]) ? 0 : 1)
+                              : (same || more ? 0 : 1);
+    }
+    CHECK(dearer > 0 && wrong == 0, "entering the strip paid once, by the ways that enter it");
     mnavDestroyNavmesh(navmesh);
 }
 

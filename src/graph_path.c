@@ -5,8 +5,11 @@
 // is the straight distance to the end times the cheapest included area's
 // cost, scaled by the graph's least ratio of an edge's length to its
 // straight distance, so it never expects more than the way left costs.
-// Nodes, the open list and the node table live in the query context's
-// memory, which serves one query at a time.
+// When entering an area costs something, what a step costs depends on the
+// area of the edge before it, so a node is a point and the area of the
+// edge it was reached by; the start lies in no area. Nodes, the open list
+// and the node table live in the query context's memory, which serves one
+// query at a time.
 
 #include "fpenv.h"
 #include "graph.h"
@@ -41,6 +44,8 @@ typedef struct Search
     double cheapest;
     double shortcut;
     double limit;
+    // Whether nodes are keyed by their area too.
+    bool keyed;
     bool outOfNodes;
     bool tooLong;
     int32_t found;
@@ -122,14 +127,15 @@ static int32_t Pop(Search* s)
     return top;
 }
 
-// The table cell for a point's node, or the empty one where it goes.
-static uint32_t Slot(const Search* s, int32_t point)
+// The table cell for the node of a point and an area, or the empty one
+// where it goes.
+static uint32_t Slot(const Search* s, int32_t point, mnavAreaType area)
 {
-    uint32_t at = ((uint32_t)point * 2654435761u) & s->query->tableMask;
+    uint32_t at = ((uint32_t)point * 2654435761u + (uint32_t)area * 40503u) & s->query->tableMask;
     for (;;)
     {
         int32_t node = s->query->table[at];
-        if (node == MNAV_NO_NODE || s->nodes[node].point == point)
+        if (node == MNAV_NO_NODE || (s->nodes[node].point == point && s->nodes[node].area == area))
         {
             return at;
         }
@@ -155,7 +161,8 @@ static void Reach(Search* s, int32_t from, const mnavGraphArc* arc)
         s->tooLong = true;
         return;
     }
-    uint32_t at = Slot(s, arc->to);
+    mnavAreaType area = s->keyed ? arc->area : mnav_areaNone;
+    uint32_t at = Slot(s, arc->to, area);
     int32_t node = q->table[at];
     if (node == MNAV_NO_NODE)
     {
@@ -166,11 +173,12 @@ static void Reach(Search* s, int32_t from, const mnavGraphArc* arc)
         }
         node = q->nodeCount++;
         q->table[at] = node;
-        s->nodes[node] = (GraphNode){arc->to,          MNAV_NO_NODE, MNAV_NO_NODE,
-                                     (double)INFINITY, 0.0,          least * s->cheapest};
+        s->nodes[node] = (GraphNode){arc->to,          area, MNAV_NO_NODE,       MNAV_NO_NODE,
+                                     (double)INFINITY, 0.0,  least * s->cheapest};
     }
     GraphNode* n = &s->nodes[node];
-    double total = parent->cost + arc->length * (double)s->filter->costs[arc->area];
+    double total = parent->cost + arc->length * (double)s->filter->costs[arc->area] +
+                   (s->keyed ? mnavEnterCost(s->filter, parent->area, arc->area) : 0.0);
     // Closed nodes are final, as in the other searches: with a consistent
     // heuristic only rounding finds a cheaper way to one.
     if (n->heap == MNAV_CLOSED || total >= n->cost)
@@ -267,6 +275,7 @@ static MNAV_NOINLINE mnavResult FindGraphPathWork(mnavQuery* query, const mnavGr
                 mnavCheapest(&query->filter),
                 graph->shortcut,
                 (double)query->limits.pathLength,
+                mnavEntersDear(&query->filter),
                 false,
                 false,
                 MNAV_NO_NODE,
@@ -274,9 +283,14 @@ static MNAV_NOINLINE mnavResult FindGraphPathWork(mnavQuery* query, const mnavGr
     mnavClearTable(query);
     query->heapCount = 0;
     query->nodeCount = 1;
-    s.nodes[0] =
-        (GraphNode){start, MNAV_NO_NODE, MNAV_NO_NODE, 0.0, 0.0, LeastLeft(&s, start) * s.cheapest};
-    query->table[Slot(&s, start)] = 0;
+    s.nodes[0] = (GraphNode){start,
+                             mnav_areaNone,
+                             MNAV_NO_NODE,
+                             MNAV_NO_NODE,
+                             0.0,
+                             0.0,
+                             LeastLeft(&s, start) * s.cheapest};
+    query->table[Slot(&s, start, mnav_areaNone)] = 0;
     Place(&s, query->heapCount++, 0);
     while (query->heapCount > 0)
     {

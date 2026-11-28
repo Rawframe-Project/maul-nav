@@ -148,6 +148,12 @@ static mnavQueryFilter Filter(Reader* r)
         filter.areas &= ~((uint64_t)Byte(r) << 1);
         filter.kinds &= ~(uint64_t)Byte(r);
         filter.costs[1 + Byte(r) % 3] = pick % 32 == 0 ? (float)Raw(r) : 0.5f + (float)(pick % 7);
+        if (pick % 8 == 4)
+        {
+            // An entering cost, now and then raw bits.
+            uint8_t area = (uint8_t)(1 + Byte(r) % 3);
+            filter.enterCosts[area] = pick % 64 == 4 ? (float)Raw(r) : (float)(Byte(r) % 8) * 0.5f;
+        }
     }
     return filter;
 }

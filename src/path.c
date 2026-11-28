@@ -228,10 +228,20 @@ static void Open(mnavSearch* s, int32_t from, const Key* key, mnavPos3 a, mnavPo
     // The walk lies in the parent's polygon, which is convex.
     const mnavPolygon* crossed =
         &s->navmesh->slots[parent->slot].tile->mesh.polygons[parent->polygon];
+    const mnavPolygon* entered = &s->navmesh->slots[key->slot].tile->mesh.polygons[key->polygon];
     double step = Distance(parent->at, via);
     double span = offMesh ? Distance(a, b) : 0.0;
-    double cost = parent->cost + step * (double)s->filter->costs[crossed->area] + linkCost;
-    // Area costs and link costs are positive or 0, so no step lowers it.
+    // A backward search walks the way from its end: the agent steps from
+    // the polygon opened into the parent's, and pays to enter that. A node
+    // opened beyond its cluster stands for a transition into the cluster,
+    // whose edge pays to enter the crossing polygon: the join leaves it.
+    bool outside = s->clusterOf != nullptr && s->clusterOf[key->slot] != s->cluster;
+    double enter = !s->backward ? mnavEnterCost(s->filter, crossed->area, entered->area)
+                   : outside    ? 0.0
+                                : mnavEnterCost(s->filter, entered->area, crossed->area);
+    double cost = parent->cost + step * (double)s->filter->costs[crossed->area] + linkCost + enter;
+    // Area, link and entering costs are positive or 0, so no step lowers
+    // it.
     MNAV_ASSERT(cost >= parent->cost);
     double length = parent->length + step + span;
     double toEnd = key->tag == MNAV_TAG_END ? 0.0 : Distance(at, s->end);

@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // Graph paths: the cheapest way over points and edges, its ties, areas,
-// one-way edges and edges shorter than the distance they span, against a
-// Dijkstra search on random graphs; the limits and ends; the graph's
-// checks, a refused set leaving it as it was.
+// the costs of entering them, one-way edges and edges shorter than the distance they span, against
+// a Dijkstra search on random graphs; the limits and ends; the graph's checks, a refused set
+// leaving it as it was.
 
 #include "test_harness.h"
 
@@ -23,7 +23,9 @@ enum
     // The random graphs' points and the edges out of each.
     RANDOM_POINTS = 240,
     RANDOM_OUT = 3,
-    RANDOM_EDGES = RANDOM_POINTS * RANDOM_OUT
+    RANDOM_EDGES = RANDOM_POINTS * RANDOM_OUT,
+    // Areas 1 to 3, and 0 for the start's state.
+    RANDOM_AREAS = 4
 };
 
 static mnavQuery* MakeQuery(int32_t nodes, float pathLength)
@@ -125,6 +127,50 @@ static void TestCheapestAndTies(void)
               path.end == mnav_pathFound && path.cost == 0.0 && path.pointCount == 1 &&
               path.points[0] == 1,
           "start at the end");
+    mnavDestroyGraph(graph);
+    mnavDestroyQuery(query);
+}
+
+static void TestEnteringCosts(void)
+{
+    mnavQuery* query = MakeQuery(64, 1000.0f);
+    mnavGraph* graph = MakeGraph(8, 8);
+    SetBox(graph);
+    mnavGraphPath path;
+    const int32_t straight[2] = {0, 2};
+    const int32_t byB[3] = {0, 1, 2};
+    // The start lies in no area: the diagonal's first edge enters area 2,
+    // 5 + 1, cheaper than 7 round the sides.
+    mnavQueryFilter filter = mnavDefaultQueryFilter();
+    filter.enterCosts[2] = 1.0f;
+    CHECK(mnavQuery_FindGraphPath(query, graph, 0, 2, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 6.0 && path.length == 5.0 &&
+              PathIs(&path, straight, 2),
+          "the diagonal, paying to enter it");
+    filter.enterCosts[2] = 2.5f;
+    CHECK(mnavQuery_FindGraphPath(query, graph, 0, 2, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 7.0 && PathIs(&path, byB, 3),
+          "round the sides at 7.5 by the diagonal");
+    // Area 1 paid once on its first edge, not again on its second.
+    filter.enterCosts[1] = 1.0f;
+    CHECK(mnavQuery_FindGraphPath(query, graph, 0, 2, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 7.5 && PathIs(&path, straight, 2),
+          "the diagonal at 7.5 by 8 round the sides");
+    // A point is reached cheapest by one area but the end by another: a
+    // 1 m edge of area 1 and a 0.5 m one of area 2 lead from 0 to 1, a 1 m
+    // one of area 2 on to 2. Entering area 2 costs 5: 0.5 + 5 + 1 = 6.5
+    // by area 2 throughout, against 1 + 1 + 5 = 7 by area 1 first, which
+    // reaches 1 cheaper.
+    const mnavPos3 line[3] = {{0.0, 0.0, 0.0}, {0.5, 0.0, 0.0}, {1.5, 0.0, 0.0}};
+    const mnavGraphEdge edges[3] = {Edge(0, 1, 1.0, 1, false), Edge(0, 1, 0.0, 2, false),
+                                    Edge(1, 2, 0.0, 2, false)};
+    CHECK(mnavGraph_Set(graph, line, 3, edges, 3) == mnav_success, "the line");
+    filter = mnavDefaultQueryFilter();
+    filter.enterCosts[2] = 5.0f;
+    CHECK(mnavQuery_FindGraphPath(query, graph, 0, 2, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 6.5 && path.length == 1.5 &&
+              path.pointCount == 3,
+          "the way that stays in area 2");
     mnavDestroyGraph(graph);
     mnavDestroyQuery(query);
 }
@@ -325,38 +371,43 @@ static uint32_t Next(uint32_t n)
 static mnavPos3 s_points[RANDOM_POINTS];
 static mnavGraphEdge s_edges[RANDOM_EDGES];
 
-// The cheapest cost from a to every point by Dijkstra's search, scanning
-// for the cheapest point not done; INFINITY where none leads.
+// The cheapest cost from a to every point by Dijkstra's search over the
+// states of a point and the area of the edge it was reached by, 0 at the
+// start, scanning for the cheapest state not done; INFINITY where none
+// leads.
 static void Costs(const mnavQueryFilter* filter, int32_t a, double* costs)
 {
-    bool done[RANDOM_POINTS];
-    for (int32_t p = 0; p < RANDOM_POINTS; ++p)
+    static double state[RANDOM_POINTS * RANDOM_AREAS];
+    static bool done[RANDOM_POINTS * RANDOM_AREAS];
+    for (int32_t k = 0; k < RANDOM_POINTS * RANDOM_AREAS; ++k)
     {
-        costs[p] = (double)INFINITY;
-        done[p] = false;
+        state[k] = (double)INFINITY;
+        done[k] = false;
     }
-    costs[a] = 0.0;
+    state[a * RANDOM_AREAS] = 0.0;
     for (;;)
     {
         int32_t best = -1;
-        for (int32_t p = 0; p < RANDOM_POINTS; ++p)
+        for (int32_t k = 0; k < RANDOM_POINTS * RANDOM_AREAS; ++k)
         {
-            if (!done[p] && isfinite(costs[p]) && (best < 0 || costs[p] < costs[best]))
+            if (!done[k] && isfinite(state[k]) && (best < 0 || state[k] < state[best]))
             {
-                best = p;
+                best = k;
             }
         }
         if (best < 0)
         {
-            return;
+            break;
         }
         done[best] = true;
+        int32_t point = best / RANDOM_AREAS;
+        int32_t area = best % RANDOM_AREAS;
         for (int32_t e = 0; e < RANDOM_EDGES; ++e)
         {
             const mnavGraphEdge* edge = &s_edges[e];
-            int32_t to = edge->from == best                  ? edge->to
-                         : !edge->oneWay && edge->to == best ? edge->from
-                                                             : -1;
+            int32_t to = edge->from == point                  ? edge->to
+                         : !edge->oneWay && edge->to == point ? edge->from
+                                                              : -1;
             if (to < 0 || (filter->areas >> edge->area & 1u) == 0)
             {
                 continue;
@@ -366,8 +417,19 @@ static void Costs(const mnavQueryFilter* filter, int32_t a, double* costs)
             double distance = sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y) +
                                    (q.z - p.z) * (q.z - p.z));
             double length = edge->length > 0.0 ? edge->length : distance;
-            double cost = costs[best] + length * (double)filter->costs[edge->area];
-            costs[to] = cost < costs[to] ? cost : costs[to];
+            double cost = state[best] + length * (double)filter->costs[edge->area] +
+                          (edge->area != area ? (double)filter->enterCosts[edge->area] : 0.0);
+            int32_t k = to * RANDOM_AREAS + edge->area;
+            state[k] = cost < state[k] ? cost : state[k];
+        }
+    }
+    for (int32_t p = 0; p < RANDOM_POINTS; ++p)
+    {
+        costs[p] = (double)INFINITY;
+        for (int32_t area = 0; area < RANDOM_AREAS; ++area)
+        {
+            double c = state[p * RANDOM_AREAS + area];
+            costs[p] = c < costs[p] ? c : costs[p];
         }
     }
 }
@@ -376,16 +438,21 @@ static void TestMatchesDijkstra(void)
 {
     // Random graphs of 240 points in a 100 m square, three edges out of
     // each, a fifth one way, some given lengths shorter or longer than
-    // their distance, three areas: the search reaches exactly the points
-    // Dijkstra's search reaches, at its cost, over edges the graph has.
+    // their distance, three areas, under filters with and without costs
+    // of entering them: the search reaches exactly the points Dijkstra's
+    // search reaches, at its cost, over edges the graph has.
     mnavQuery* query = MakeQuery(4096, 1.0e6f);
     mnavGraph* graph = MakeGraph(RANDOM_POINTS, RANDOM_EDGES);
-    mnavQueryFilter filters[3] = {mnavDefaultQueryFilter(), mnavDefaultQueryFilter(),
-                                  mnavDefaultQueryFilter()};
+    mnavQueryFilter filters[4] = {mnavDefaultQueryFilter(), mnavDefaultQueryFilter(),
+                                  mnavDefaultQueryFilter(), mnavDefaultQueryFilter()};
     filters[1].costs[2] = 2.5f;
     filters[1].costs[3] = 6.0f;
     filters[2].costs[2] = 0.5f;
     filters[2].areas &= ~((uint64_t)1 << 3);
+    filters[3].costs[2] = 1.5f;
+    filters[3].enterCosts[1] = 3.0f;
+    filters[3].enterCosts[2] = 0.5f;
+    filters[3].enterCosts[3] = 8.0f;
     static double costs[RANDOM_POINTS];
     int32_t found = 0;
     int32_t agree = 0;
@@ -407,11 +474,11 @@ static void TestMatchesDijkstra(void)
         }
         CHECK(mnavGraph_Set(graph, s_points, RANDOM_POINTS, s_edges, RANDOM_EDGES) == mnav_success,
               "a random graph");
-        for (int32_t pair = 0; pair < 30; ++pair)
+        for (int32_t pair = 0; pair < 40; ++pair)
         {
             int32_t a = (int32_t)Next(RANDOM_POINTS);
             int32_t b = (int32_t)Next(RANDOM_POINTS);
-            const mnavQueryFilter* filter = &filters[pair % 3];
+            const mnavQueryFilter* filter = &filters[pair % 4];
             Costs(filter, a, costs);
             mnavGraphPath path;
             CHECK(mnavQuery_FindGraphPath(query, graph, a, b, filter, &path) == mnav_success,
@@ -437,6 +504,7 @@ static void TestMatchesDijkstra(void)
 int main(void)
 {
     TestCheapestAndTies();
+    TestEnteringCosts();
     TestOneWayAndLengths();
     TestLimitsAndEnds();
     TestChecks();

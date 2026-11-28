@@ -165,8 +165,9 @@ extern "C"
 
     /// Finds the cheapest path over a graph from one point to another with
     /// A*: an edge costs its length times the filter's cost of its area, and
-    /// the heuristic is the straight distance to the end times the cheapest
-    /// included area's cost, scaled down by the least ratio of an edge's
+    /// the area's entering cost when the edge before it lies in another area
+    /// or it is the first, as the start lies in none; the heuristic is the straight distance to the
+    /// end times the cheapest included area's cost, scaled down by the least ratio of an edge's
     /// length to the distance between its points where that is below 1, so
     /// the path found is a cheapest one. The open list takes the least
     /// total, then the node made first; each point's edges are tried in the
