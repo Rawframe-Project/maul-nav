@@ -924,17 +924,23 @@ static uint64_t PathsHash(mnavQuery* query, mnavHierarchy* h, const mnavNavmesh*
     return hash;
 }
 
-static void TestUpdatesMatchBuildsUnderAFilter(float side)
+static void TestUpdatesMatchBuildsUnderAFilter(float side, bool entering)
 {
     // Rounds of area changes on random polygons, some to an area the
     // filter leaves out: brought up to date, the hierarchy must give the
     // edges and paths a build gives. Whether a crossing's polygon is left
-    // out is all the searches of the cluster before it see of it.
+    // out is all the searches of the cluster before it see of it, unless
+    // entering areas costs something, which they pay entering it.
     mnavNavmesh* navmesh = Load(false);
     mnavQuery* query = Query(4096);
     mnavQueryFilter filter = mnavDefaultQueryFilter();
     filter.areas &= ~((uint64_t)1 << 5);
     filter.costs[3] = 2.5f;
+    if (entering)
+    {
+        filter.enterCosts[2] = 1.5f;
+        filter.enterCosts[3] = 4.0f;
+    }
     mnavHierarchyDef def = Small();
     def.clusterTiles = 2;
     mnavHierarchy* updated = nullptr;
@@ -1089,7 +1095,8 @@ int main(int argc, char** argv)
     TestUpdates();
     TestNegativePlaces();
     TestUpdatePastTheTileLimit();
-    TestUpdatesMatchBuildsUnderAFilter(side);
+    TestUpdatesMatchBuildsUnderAFilter(side, false);
+    TestUpdatesMatchBuildsUnderAFilter(side, true);
     for (int32_t t = 0; t < TILES * TILES; ++t)
     {
         free(s_bytes[t]);

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// Flow fields: their costs against grid paths, the ways they
-// give, several goals, blocked cells and corners, limits and checks.
+// Flow fields: their costs against grid paths, with and without costs of
+// entering areas, the ways they give, several goals, blocked cells and
+// corners, limits and checks.
 
 #include "counting_allocator.h"
 #include "test_harness.h"
@@ -30,6 +31,8 @@ enum
 static mnavAreaType s_areas[WIDTH * HEIGHT];
 // The moves of the grids Grid gives.
 static mnavGridMoves s_moves = mnav_gridMovesEight;
+// Whether the filter Costs gives makes entering areas cost something.
+static bool s_entering = false;
 
 static mnavGrid Grid(void)
 {
@@ -53,6 +56,12 @@ static mnavQueryFilter Costs(void)
     filter.costs[2] = 1.5f;
     filter.costs[3] = 3.0f;
     filter.costs[4] = 7.0f;
+    if (s_entering)
+    {
+        filter.enterCosts[1] = 0.75f;
+        filter.enterCosts[2] = 2.0f;
+        filter.enterCosts[4] = 0.25f;
+    }
     return filter;
 }
 
@@ -142,6 +151,12 @@ static void TestAgainstGridPaths(void)
 {
     AgainstGridPaths(mnav_gridMovesEight);
     AgainstGridPaths(mnav_gridMovesFour);
+    // With costs of entering areas, paid stepping into a cell of another
+    // area, the start's never.
+    s_entering = true;
+    AgainstGridPaths(mnav_gridMovesEight);
+    AgainstGridPaths(mnav_gridMovesFour);
+    s_entering = false;
 }
 
 static void TestSeveralGoals(void)
@@ -688,6 +703,15 @@ static void TestRepairs(void)
     RepairHistory(nullptr, 3u);
     RepairHistory(&r, 12u);
     s_moves = mnav_gridMovesEight;
+    // With costs of entering areas, which make a step's cost differ by its
+    // direction.
+    s_entering = true;
+    RepairHistory(nullptr, 3u);
+    RepairHistory(&r, 12u);
+    s_moves = mnav_gridMovesFour;
+    RepairHistory(nullptr, 99u);
+    s_moves = mnav_gridMovesEight;
+    s_entering = false;
 }
 
 int main(void)

@@ -110,8 +110,9 @@ extern "C"
     /// cells: one search from all the goals, with the steps of
     /// mnavQuery_FindGridPath, to the neighbours the grid's moves name (the
     /// 8, never across a blocked corner, or the 4 across a side), a step
-    /// costing its length times the mean of its two cells' area costs.
-    /// Cells outside the region are as blocked. A cell's way
+    /// costing its length times the mean of its two cells' area costs, and
+    /// the entering cost of the cell stepped into when its area is another
+    /// than the cell left. Cells outside the region are as blocked. A cell's way
     /// to the goals is a cheapest one, ties going to the neighbour found
     /// first by cost, then by index; the same grid, region and goals give
     /// the same field on every platform, however the work is divided.

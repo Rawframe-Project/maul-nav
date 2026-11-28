@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 Sirac Ozmen
 //
-// Query filters: area costs and inclusion in the nearest point, the
-// path search and the raycast, and a bad filter refused by every call
-// that takes one. Hand cells are 0.25 m.
+// Query filters: area costs, the costs of entering areas and inclusion in
+// the nearest point, the path searches and the raycast, and a bad filter
+// refused by every call that takes one. Hand cells are 0.25 m.
 
 #include "defs_for.h"
 #include "hand_tiles.h"
@@ -97,6 +97,63 @@ static void TestCostsChooseTheWay(void)
     filter.areas &= ~((uint64_t)1 << 2);
     path = Walk(query, navmesh, &filter);
     CHECK(path.polygonCount == 5 && fabs(path.length - round) < 1.0e-12, "the bridge left out");
+    mnavDestroyQuery(query);
+    mnavDestroyNavmesh(navmesh);
+}
+
+static void TestEnteringCosts(void)
+{
+    mnavNavmesh* navmesh = MakeBridge();
+    mnavQuery* query = MakeQuery();
+    // Entering the bridge at 1: 2.5 + 1 + 5 + 2.5, paid once, not again on
+    // leaving it for area 1.
+    mnavQueryFilter filter = mnavDefaultQueryFilter();
+    filter.enterCosts[2] = 1.0f;
+    mnavPath path = Walk(query, navmesh, &filter);
+    CHECK(path.end == mnav_pathFound && path.polygonCount == 3 && path.cost == 11.0 &&
+              path.length == 10.0,
+          "over the bridge, paying to enter it");
+    // At 2.1 the bridge costs 12.1, dearer than the 12.07 m round it.
+    filter.enterCosts[2] = 2.1f;
+    path = Walk(query, navmesh, &filter);
+    double round = 5.0 + 2.0 * sqrt(12.5);
+    CHECK(path.end == mnav_pathFound && path.polygonCount == 5 && path.cost == path.length &&
+              fabs(path.length - round) < 1.0e-12,
+          "round it");
+    // Area 1 dear to enter: the start lies in it and pays nothing, the way
+    // round never leaves it, and the bridge would pay on leaving it.
+    filter = mnavDefaultQueryFilter();
+    filter.enterCosts[1] = 5.0f;
+    path = Walk(query, navmesh, &filter);
+    CHECK(path.end == mnav_pathFound && path.polygonCount == 5 && path.cost == path.length,
+          "round it, never leaving area 1");
+    // A sliced search and the reachability check search the same way.
+    filter.enterCosts[1] = 0.0f;
+    filter.enterCosts[2] = 1.0f;
+    mnavNearest a = On(navmesh, nullptr, 7.5, 7.5);
+    mnavNearest b = On(navmesh, nullptr, 17.5, 7.5);
+    mnavPath sliced = {0};
+    bool done = false;
+    mnavPathEnd end = mnav_pathNone;
+    CHECK(mnavQuery_BeginPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, &filter) ==
+                  mnav_success &&
+              mnavQuery_ContinuePath(query, navmesh, 1000, &done) == mnav_success && done &&
+              mnavQuery_FinishPath(query, navmesh, &sliced) == mnav_success &&
+              sliced.cost == 11.0 && sliced.polygonCount == 3,
+          "sliced, the same");
+    CHECK(mnavQuery_CheckReachable(query, navmesh, a.polygon, a.point, b.polygon, b.point, &filter,
+                                   &end) == mnav_success &&
+              end == mnav_pathFound,
+          "reachable");
+    // The exact shortest path needs one cost everywhere and none to enter.
+    CHECK(mnavQuery_FindShortestPath(query, navmesh, a.polygon, a.point, b.polygon, b.point,
+                                     &filter, &path) == mnav_errorInvalid,
+          "the exact search refuses entering costs");
+    filter.areas &= ~((uint64_t)1 << 2);
+    CHECK(mnavQuery_FindShortestPath(query, navmesh, a.polygon, a.point, b.polygon, b.point,
+                                     &filter, &path) == mnav_success &&
+              path.polygonCount == 5,
+          "but not those of areas left out");
     mnavDestroyQuery(query);
     mnavDestroyNavmesh(navmesh);
 }
@@ -378,6 +435,19 @@ static void TestEveryCallChecksItsFilter(void)
           "an infinite cost: past the bound, in every call");
     filter.costs[5] = (float)NAN;
     CHECK(Refusing(&c, &filter, mnav_errorInvalid) == 0, "a NaN cost: invalid, in every call");
+    filter = mnavDefaultQueryFilter();
+    filter.enterCosts[5] = -1.0f;
+    CHECK(Refusing(&c, &filter, mnav_errorLimit) == 0,
+          "an entering cost below 0: past the bound, in every call");
+    filter.enterCosts[5] = MNAV_MAX_ENTER_COST * 2.0f;
+    CHECK(Refusing(&c, &filter, mnav_errorLimit) == 0,
+          "an entering cost too dear: past the bound, in every call");
+    filter.enterCosts[5] = (float)INFINITY;
+    CHECK(Refusing(&c, &filter, mnav_errorLimit) == 0,
+          "an infinite entering cost: past the bound, in every call");
+    filter.enterCosts[5] = (float)NAN;
+    CHECK(Refusing(&c, &filter, mnav_errorInvalid) == 0,
+          "a NaN entering cost: invalid, in every call");
     filter = (mnavQueryFilter){0};
     CHECK(Refusing(&c, &filter, mnav_errorInvalid) == 0,
           "not from the default: invalid, in every call");
@@ -400,6 +470,7 @@ static void TestEveryCallChecksItsFilter(void)
 int main(void)
 {
     TestCostsChooseTheWay();
+    TestEnteringCosts();
     TestCheapAreasKeepTheSearchExact();
     TestExcludedAreasElsewhere();
     TestFiltersAreChecked();

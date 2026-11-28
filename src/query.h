@@ -79,6 +79,9 @@ typedef struct mnavGridNode
 typedef struct mnavGraphNode
 {
     int32_t point;
+    // The area of the edge the node was reached by when entering areas
+    // costs something, else 0: the node of a point and an area.
+    mnavAreaType area;
     int32_t parent;
     int32_t heap;
     double cost;

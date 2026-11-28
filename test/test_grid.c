@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // Grid paths: jump point search and A*, on 8 neighbours and on 4, their
-// limits and ends.
+// limits and ends, and the costs of entering areas.
 
 #include "defs_for.h"
 #include "test_harness.h"
@@ -466,6 +466,66 @@ static void TestFourMatchesDijkstra(void)
     mnavDestroyQuery(query);
 }
 
+// A row of five cells of area 1 with a door of area 2 in its middle, (2,
+// 1), between two rows of area 1: through the door 2 m, round it on 4
+// neighbours 3 m.
+static void TestEnteringCosts(void)
+{
+    memset(s_areas, mnav_areaWalkable, sizeof(s_areas));
+    s_areas[1 * 5 + 2] = 2u;
+    mnavQuery* query = MakeQuery(4096, 1000.0f);
+    mnavGrid grid = Grid(5, 3);
+    grid.moves = mnav_gridMovesFour;
+    const mnavCell start = {0, 1};
+    const mnavCell end = {4, 1};
+    mnavQueryFilter filter = mnavDefaultQueryFilter();
+    mnavGridPath path;
+    CHECK(mnavQuery_FindGridPath(query, &grid, start, end, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 2.0 && path.length == 2.0 &&
+              path.cellCount == 2,
+          "through the door");
+    // Entering the door at 0.75: 2.75, still cheaper than 3 round it, and
+    // paid once, not again on leaving it for area 1.
+    filter.enterCosts[2] = 0.75f;
+    CHECK(mnavQuery_FindGridPath(query, &grid, start, end, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 2.75 && path.length == 2.0 &&
+              path.cellCount == 2,
+          "through the door, paying to enter it");
+    filter.enterCosts[2] = 1.25f;
+    CHECK(mnavQuery_FindGridPath(query, &grid, start, end, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 3.0 && path.length == 3.0,
+          "round it at 3.25 through it");
+    // Area 1 dear to enter: the start lies in it and pays nothing, but
+    // leaving the door back into it would.
+    filter = mnavDefaultQueryFilter();
+    filter.enterCosts[1] = 5.0f;
+    CHECK(mnavQuery_FindGridPath(query, &grid, start, end, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 3.0 && path.length == 3.0,
+          "round it, never leaving area 1");
+    // Excluded areas cost nothing to enter: area 2 left out, its entering
+    // cost is never read, and the way round costs what it costs.
+    filter = mnavDefaultQueryFilter();
+    filter.areas &= ~((uint64_t)1 << 2);
+    filter.enterCosts[2] = 1000.0f;
+    CHECK(mnavQuery_FindGridPath(query, &grid, start, end, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 3.0,
+          "the door left out");
+    // On 8 neighbours every area costs 1, so jump point search would run;
+    // an entering cost makes it A*, which steps diagonally past the door.
+    grid.moves = mnav_gridMovesEight;
+    CHECK(mnavQuery_FindGridPath(query, &grid, start, end, nullptr, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == 2.0,
+          "straight through on 8");
+    filter = mnavDefaultQueryFilter();
+    filter.enterCosts[2] = 10.0f;
+    const double diagonal = 1.4142135623730951 * (double)0.5f;
+    CHECK(mnavQuery_FindGridPath(query, &grid, start, end, &filter, &path) == mnav_success &&
+              path.end == mnav_pathFound && path.cost == path.length &&
+              path.cost == 0.5 + diagonal + diagonal + 0.5,
+          "past the door on 8");
+    mnavDestroyQuery(query);
+}
+
 static void TestEndsASlicedSearch(void)
 {
     // A grid search in a context ends the navmesh search sliced in it.
@@ -509,6 +569,7 @@ int main(void)
     TestJumpsMatchAStar();
     TestFourNeighbours();
     TestFourMatchesDijkstra();
+    TestEnteringCosts();
     TestEndsASlicedSearch();
     return s_failures == 0 ? 0 : 1;
 }

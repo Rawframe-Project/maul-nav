@@ -21,7 +21,7 @@
 // The filter a NULL one stands for, mnavDefaultQueryFilter's: every
 // walkable area at a cost of 1.
 static const mnavQueryFilter s_default = {
-    MNAV_QUERY_FILTER_COOKIE, {ONES16, ONES16, ONES16, ONES16}, WALKABLE_AREAS, ~(uint64_t)0};
+    MNAV_QUERY_FILTER_COOKIE, {ONES16, ONES16, ONES16, ONES16}, WALKABLE_AREAS, ~(uint64_t)0, {0}};
 
 static_assert(sizeof(s_default.costs) == 64 * sizeof(float), "the default lists 64 costs");
 
@@ -48,6 +48,18 @@ mnavResult mnavCheckFilter(const mnavQueryFilter* filter, const mnavQueryFilter*
             return mnav_errorLimit;
         }
     }
+    for (int32_t a = 0; a < MNAV_AREA_TYPES; ++a)
+    {
+        float cost = filter->enterCosts[a];
+        if (isnan(cost))
+        {
+            return mnav_errorInvalid;
+        }
+        if (cost < 0.0f || cost > MNAV_MAX_ENTER_COST)
+        {
+            return mnav_errorLimit;
+        }
+    }
     *usable = filter;
     return mnav_success;
 }
@@ -63,6 +75,18 @@ double mnavCheapest(const mnavQueryFilter* filter)
     // With nothing included only the start polygon is usable and the
     // heuristic never matters; 1 keeps it finite.
     return cheapest < (double)INFINITY ? cheapest : 1.0;
+}
+
+bool mnavEntersDear(const mnavQueryFilter* filter)
+{
+    for (int32_t a = 1; a < MNAV_AREA_TYPES; ++a)
+    {
+        if (mnavIncludes(filter, (mnavAreaType)a) && filter->enterCosts[a] > 0.0f)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool mnavCrosses(const mnavQueryFilter* filter, mnavLinkKind kind)

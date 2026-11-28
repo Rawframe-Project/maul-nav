@@ -228,10 +228,13 @@ static void Open(mnavSearch* s, int32_t from, const Key* key, mnavPos3 a, mnavPo
     // The walk lies in the parent's polygon, which is convex.
     const mnavPolygon* crossed =
         &s->navmesh->slots[parent->slot].tile->mesh.polygons[parent->polygon];
+    const mnavPolygon* entered = &s->navmesh->slots[key->slot].tile->mesh.polygons[key->polygon];
     double step = Distance(parent->at, via);
     double span = offMesh ? Distance(a, b) : 0.0;
-    double cost = parent->cost + step * (double)s->filter->costs[crossed->area] + linkCost;
-    // Area costs and link costs are positive or 0, so no step lowers it.
+    double cost = parent->cost + step * (double)s->filter->costs[crossed->area] + linkCost +
+                  mnavEnterCost(s->filter, crossed->area, entered->area);
+    // Area, link and entering costs are positive or 0, so no step lowers
+    // it.
     MNAV_ASSERT(cost >= parent->cost);
     double length = parent->length + step + span;
     double toEnd = key->tag == MNAV_TAG_END ? 0.0 : Distance(at, s->end);

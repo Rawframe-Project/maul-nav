@@ -29,9 +29,11 @@ mnavResult searched =
 
 `mnavQueryFilter`, from `mnavDefaultQueryFilter`, is an agent's capabilities: a cost per meter for each area type, the area types it may enter, and the link kinds it may cross. `NULL` uses every walkable area at cost 1 and every link kind. Keep one filter per kind of agent; it is plain data and can be shared by any number of queries.
 
+`enterCosts` adds a cost paid once whenever a path steps from one area into another, for the area it enters, and never for staying in it: a door that takes time to open, water to wade into. It is 0 by default, up to `MNAV_MAX_ENTER_COST`. The area a path starts in is never paid; an area left and entered again is paid again. The path, grid and graph searches and the flow fields pay it; on a graph, whose start is a point, the first edge pays for its area. `mnavQuery_FindShortestPath` refuses a filter that makes entering an included area cost anything.
+
 ## The shortest way
 
-`mnavQuery_FindPath` picks its corridor by costs through points on the polygon edges, each chosen toward the end, then pulls the path tight within it. The path comes out close to the shortest, not always the shortest: on a terrain of hills and boxes less than 1% longer, and on a world of long walls with gaps 4% longer on average and up to 9%. Since the points are chosen toward the end, the way from a to b and the way back may differ in cost. `mnavQuery_FindShortestPath` takes the same arguments and gives the same kind of result, but its path is the shortest the ground allows, and it often costs fewer instructions. It needs every area the filter includes at one cost (`mnav_errorInvalid` otherwise), so use it for agents with no area preferences.
+`mnavQuery_FindPath` picks its corridor by costs through points on the polygon edges, each chosen toward the end, then pulls the path tight within it. The path comes out close to the shortest, not always the shortest: on a terrain of hills and boxes less than 1% longer, and on a world of long walls with gaps 4% longer on average and up to 9%. Since the points are chosen toward the end, the way from a to b and the way back may differ in cost. `mnavQuery_FindShortestPath` takes the same arguments and gives the same kind of result, but its path is the shortest the ground allows, and it often costs fewer instructions. It needs every area the filter includes at one cost and none of them costing anything to enter (`mnav_errorInvalid` otherwise), so use it for agents with no area preferences.
 
 ## Spreading searches over frames
 

@@ -133,8 +133,9 @@ static bool SameFields(const mnavGridFlow* a, const mnavGridFlow* b, Window r)
     return true;
 }
 
-// Each cell's cost is its next cell's plus the step between them, summed
-// as the search sums it; a cell with no way, or a goal, points at itself.
+// Each cell's cost is its next cell's plus the step between them and the
+// cost of entering the next cell's area, summed as the search sums it; a cell with no way, or a
+// goal, points at itself.
 static void CheckWays(const mnavGridFlow* field, const mnavGrid* grid,
                       const mnavQueryFilter* filter, Window r)
 {
@@ -158,9 +159,12 @@ static void CheckWays(const mnavGridFlow* field, const mnavGrid* grid,
             mnavCellFlow next;
             Expect(mnavGridFlow_GetFlow(field, f.next, &next) == mnav_success);
             double length = (dx != 0 && dy != 0 ? DIAGONAL : 1.0) * (double)grid->cellSize;
-            double here = (double)filter->costs[grid->areas[y * grid->width + x]];
-            double there = (double)filter->costs[grid->areas[f.next.y * grid->width + f.next.x]];
-            Expect(SameBits(f.cost, next.cost + length * (here + there) * 0.5));
+            mnavAreaType from = grid->areas[y * grid->width + x];
+            mnavAreaType to = grid->areas[f.next.y * grid->width + f.next.x];
+            double here = (double)filter->costs[from];
+            double there = (double)filter->costs[to];
+            double enter = from != to ? (double)filter->enterCosts[to] : 0.0;
+            Expect(SameBits(f.cost, next.cost + (length * (here + there) * 0.5 + enter)));
         }
     }
 }
@@ -188,6 +192,11 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     if (leave % 3 == 0)
     {
         filter.areas &= ~((uint64_t)1 << (2 + leave % 4));
+    }
+    // Now and then a cost of entering an area, from the same byte.
+    if (leave % 5 == 1)
+    {
+        filter.enterCosts[1 + leave / 5 % 5] = (float)(leave % 7) * 0.5f;
     }
     for (int32_t a = 2; a < 6; ++a)
     {

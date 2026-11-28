@@ -90,15 +90,14 @@ typedef struct mnavFlowSearch
 // Whether grid cell (x, y) lies in the region and may be walked.
 MNAV_NODISCARD bool mnavFlowOpen(const mnavFlowSearch* s, int32_t x, int32_t y);
 
-// The area cost of a cell of the region.
-double mnavFlowAreaCost(const mnavFlowSearch* s, int32_t cell);
-
 // Whether a cell may step in direction d, 0 to 7, to the 8 neighbours;
 // the neighbour and the step's length.
 MNAV_NODISCARD bool mnavFlowNeighbor(const mnavFlowSearch* s, int32_t cell, int32_t d,
                                      int32_t* other, double* length);
 
-// A step's cost from one cell to a neighbour, as the search adds it.
+// A step's cost from one cell to a neighbour, as the search adds it, which
+// goes from the goals: an agent at the neighbour steps into the cell, and
+// pays the cell's area's entering cost when its own area is another.
 double mnavFlowStepCost(const mnavFlowSearch* s, int32_t from, int32_t to, double length);
 
 // Gives a cell a lower cost by way of the next cell given, opening it
