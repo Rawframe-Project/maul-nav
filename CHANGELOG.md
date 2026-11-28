@@ -5,6 +5,46 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.4.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.3.0...v1.4.0) (2026-11-28)
+
+This release adds paths over a graph the host lays out itself, with no
+navmesh, and lets grid paths and grid flow fields move on four
+neighbours. Nothing else changes: a grid left at its default still
+moves on eight, and every path, field and tile is the same as 1.3.0's.
+Tiles baked by 1.3.0 still load.
+
+### Added
+
+- Graphs (`maul-nav/graph.h`): waypoints, a road or rail network or a
+  level graph of rooms and doors, searched with no navmesh. An
+  `mnavGraph`, made by `mnavCreateGraph` from `mnavDefaultGraphDef`
+  with its memory for up to `limits.points` points and `limits.edges`
+  edges (`MNAV_MAX_GRAPH_POINTS`, `MNAV_MAX_GRAPH_EDGES`), takes its
+  points and edges from `mnavGraph_Set`, which checks them whole and
+  leaves the graph as it was when it refuses them. An edge
+  (`mnavGraphEdge`) joins two points, one way or both, with an area and
+  a length that defaults to the distance between its points and may be
+  shorter, as of a lift. `mnavQuery_FindGraphPath` finds the cheapest
+  path under a query filter with A* in a query context: ties go to the
+  node made first and each point's edges are tried in the order given,
+  so the same graph gives the same path everywhere. It keeps the
+  context's node limit and path length and ends as
+  `mnavQuery_FindPath` does. Any number of contexts may search one
+  graph at once.
+  ([#388](https://github.com/Rawframe-Project/maul-nav/pull/388))
+- `mnavGrid.moves` (`mnavGridMoves`): `mnav_gridMovesEight`, the value
+  of a zeroed field and the behavior of every earlier release, or
+  `mnav_gridMovesFour`, steps across a side only. Any other value is
+  refused with `mnav_errorInvalid`. On four neighbours
+  `mnavQuery_FindGridPath` runs A* with the Manhattan distance; jump
+  point search stays for eight. Grid flow fields build and repair on
+  the grid's moves, and `mnavGridFlow_Continue` and
+  `mnavGridFlow_Update` refuse a grid of other moves than the work
+  began on. A host that initializes `mnavGrid` positionally still
+  builds and moves on eight neighbours, though `-Wextra` warns of the
+  missing field.
+  ([#387](https://github.com/Rawframe-Project/maul-nav/pull/387))
+
 ## [1.3.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.2.0...v1.3.0) (2026-11-27)
 
 This release makes `mnavQuery_FindPath` find paths much closer to the
