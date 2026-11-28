@@ -329,19 +329,21 @@ static void TestLinksBetweenClusters(void)
 
 // Two tiles, a cluster each, a wall along their side with two gaps: one
 // at z 8 to 12 on the way from (4, 10) to (60, 10), farther apart than a
-// cluster's side, and one at z 25 to 31 out of it. A rug of area 2 runs
-// from the near gap to the end, and entering it costs 30: either way
-// pays that once, so both searches take the near gap. The end's join, a
-// search from the end backward, pays to enter what the agent walks into,
-// the rug, not what it opens: paying for the polygons opened instead
-// would leave out the rug's cost from the far gap's join alone, and make
-// that way look cheaper by 30.
-static void TestEnteringCostsAcrossClusters(void)
+// cluster's side, and one at z 25 to 31 out of it, about 64 m round. A rug
+// of area 2 lies along the way from x0 to x1, entering it costs enter2 and
+// entering area 1 again enter1: the near gap costs 56 m and the rug's
+// entering costs. When that is less than the far gap, the hierarchy must
+// take the near one at the cost the plain search gives; when it is more,
+// both take the far one. The end's join runs backward from
+// the end: it pays to enter what the agent walks into, not what it opens,
+// and leaves the crossing polygon's entering cost to the edge into the
+// cluster, which pays it.
+static void RugAcrossClusters(float x0, float x1, float enter1, float enter2, bool near)
 {
     // The scene's outlines go after the world's, which later tests bake.
     const int32_t kept = s_outlineCount;
     Box(0.0f, 0.0f, 64.0f, 32.0f, mnav_areaWalkable);
-    Box(28.0f, 8.0f, 64.0f, 12.0f, 2);
+    Box(x0, 8.0f, x1, 12.0f, 2);
     Box(31.0f, 0.0f, 33.0f, 8.0f, mnav_areaNone);
     Box(31.0f, 12.0f, 33.0f, 25.0f, mnav_areaNone);
     Box(31.0f, 31.0f, 33.0f, 32.0f, mnav_areaNone);
@@ -367,7 +369,8 @@ static void TestEnteringCostsAcrossClusters(void)
     mnavDestroyBaker(baker);
     CHECK(mnavNavmesh_Commit(navmesh) == mnav_success, "committed");
     mnavQueryFilter filter = mnavDefaultQueryFilter();
-    filter.enterCosts[2] = 30.0f;
+    filter.enterCosts[1] = enter1;
+    filter.enterCosts[2] = enter2;
     mnavQuery* query = Query(4096);
     mnavHierarchy* hierarchy = Hierarchy(1);
     CHECK(mnavHierarchy_Build(hierarchy, query, navmesh, &filter, nullptr) == mnav_success,
@@ -376,19 +379,57 @@ static void TestEnteringCostsAcrossClusters(void)
     mnavNearest b = On(navmesh, 60.0, 10.0);
     mnavPath plain;
     mnavPath through;
+    double entering = (double)enter2 + (x1 < 64.0f ? (double)enter1 : 0.0);
     CHECK(mnavQuery_FindPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, &filter,
                              &plain) == mnav_success &&
-              plain.end == mnav_pathFound && plain.length < 60.0 &&
-              plain.cost == plain.length + 30.0,
-          "plain, over the rug, paying to enter it");
+              plain.end == mnav_pathFound,
+          "plain");
     CHECK(mnavQuery_FindHierarchicalPath(query, hierarchy, navmesh, a.polygon, a.point, b.polygon,
                                          b.point, &through) == mnav_success &&
-              through.end == mnav_pathFound && through.length < 60.0 &&
-              through.cost == through.length + 30.0,
-          "through the hierarchy, over the rug too");
+              through.end == mnav_pathFound,
+          "through the hierarchy");
+    if (near)
+    {
+        CHECK(plain.length == 56.0 && plain.cost == 56.0 + entering,
+              "plain, over the rug, paying to enter it");
+        CHECK(through.length == plain.length && through.cost == plain.cost,
+              "through the hierarchy, the same way at the same cost");
+    }
+    else
+    {
+        // Neither search is exact there: within 6% of each other, as
+        // elsewhere in this suite.
+        CHECK(plain.length > 60.0 && through.length > 60.0 && through.cost <= plain.cost * 1.06 &&
+                  plain.cost <= through.cost * 1.06,
+              "both round by the far gap");
+    }
+    printf("rug %g to %g: plain %.3f m at %.3f, hierarchical %.3f m at %.3f\n", (double)x0,
+           (double)x1, plain.length, plain.cost, through.length, through.cost);
     mnavDestroyHierarchy(hierarchy);
     mnavDestroyQuery(query);
     mnavDestroyNavmesh(navmesh);
+}
+
+static void TestEnteringCostsAcrossClusters(void)
+{
+    // To the end: from before the clusters' side, on it, past it.
+    RugAcrossClusters(20.0f, 64.0f, 0.0f, 30.0f, true);
+    RugAcrossClusters(28.0f, 64.0f, 0.0f, 30.0f, true);
+    RugAcrossClusters(32.0f, 64.0f, 0.0f, 30.0f, true);
+    RugAcrossClusters(36.0f, 64.0f, 0.0f, 30.0f, true);
+    RugAcrossClusters(48.0f, 64.0f, 0.0f, 30.0f, true);
+    // Short of the end, area 1 entered again after it, across the near
+    // gap's floor: ending on the side, a meter past it, past the wall,
+    // and starting on the side.
+    RugAcrossClusters(20.0f, 32.0f, 2.0f, 3.0f, true);
+    RugAcrossClusters(30.0f, 33.0f, 2.0f, 3.0f, true);
+    RugAcrossClusters(28.0f, 36.0f, 2.0f, 3.0f, true);
+    RugAcrossClusters(32.0f, 40.0f, 2.0f, 3.0f, true);
+    // Far dearer than the 8 to 11 m the far gap adds, by either search's
+    // reckoning: both take it, so no join may pay less than the way does.
+    RugAcrossClusters(32.0f, 40.0f, 10.0f, 20.0f, false);
+    RugAcrossClusters(28.0f, 36.0f, 10.0f, 20.0f, false);
+    RugAcrossClusters(32.0f, 64.0f, 0.0f, 0.0f, true);
 }
 
 static void TestOneWayLinkInTheEndCluster(void)

@@ -232,9 +232,13 @@ static void Open(mnavSearch* s, int32_t from, const Key* key, mnavPos3 a, mnavPo
     double step = Distance(parent->at, via);
     double span = offMesh ? Distance(a, b) : 0.0;
     // A backward search walks the way from its end: the agent steps from
-    // the polygon opened into the parent's, and pays to enter that.
-    double enter = s->backward ? mnavEnterCost(s->filter, entered->area, crossed->area)
-                               : mnavEnterCost(s->filter, crossed->area, entered->area);
+    // the polygon opened into the parent's, and pays to enter that. A node
+    // opened beyond its cluster stands for a transition into the cluster,
+    // whose edge pays to enter the crossing polygon: the join leaves it.
+    bool outside = s->clusterOf != nullptr && s->clusterOf[key->slot] != s->cluster;
+    double enter = !s->backward ? mnavEnterCost(s->filter, crossed->area, entered->area)
+                   : outside    ? 0.0
+                                : mnavEnterCost(s->filter, entered->area, crossed->area);
     double cost = parent->cost + step * (double)s->filter->costs[crossed->area] + linkCost + enter;
     // Area, link and entering costs are positive or 0, so no step lowers
     // it.
