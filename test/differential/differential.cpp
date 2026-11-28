@@ -878,6 +878,172 @@ void CompareWalls(const char* scene, DiffMaul* maul, const Detour& d, WallTally&
     }
 }
 
+// Detour's nearest point, as DiffMaulNearest gives Maul Nav's.
+int DetourNearest(const Detour& d, const float at[3], const float half[3], float out[3], bool* over)
+{
+    dtQueryFilter filter;
+    dtPolyRef ref = 0;
+    d.query->findNearestPoly(at, half, &filter, &ref, out, over);
+    return ref != 0 ? 1 : 0;
+}
+
+// The nearest point to each of 2 * kPairs query points, each a point of
+// Maul Nav's navmesh moved by up to 1.5 m across and from 0.5 m down to
+// 1.5 m up, found by both libraries within kNearHalf round it. Over a
+// polygon in both, the two points stand straight under the query point.
+// Each library's detail surface lies within 0.125 m of the cells it
+// samples (Recast's detailSampleMaxError, Maul Nav's detailMaxError), and
+// a cell's top up to a cell height, 0.125 m, above the geometry, so the
+// two surfaces may stand kNearBand apart: on the bowl, whose curve and
+// 0.08 m bumps lie between samples, Detour's surface stands 0.18 m above
+// the triangles on average and up to 0.32 m, Maul Nav's 0.07 m and up to
+// 0.19 m. Off every polygon, each is the nearest point of a wall, so they
+// may stand kWallBand apart, as the walls do. The two also read the box
+// differently: Maul Nav takes only a polygon whose nearest point lies in
+// it, Detour any whose bounds, quantized outward, touch it, so Detour may
+// give a point outside the box where Maul Nav gives a farther one inside.
+// A point the two place more than kRayClose apart across, or kNearHeight
+// apart over polygons, or that one finds and the other does not, is
+// printed with whether it lies within the band, or is Detour's outside
+// the box, and passes only so and as kNearAllowed lists it, by scene,
+// seed, kind and the point Maul Nav finds, so that a change of that point
+// fails until it is explained; a listed point that no longer differs
+// fails, as with the rays.
+struct NearTally
+{
+    int queried = 0;
+    int foundAgree = 0;
+    int bothFound = 0;
+    int bothOver = 0;
+    int close = 0;
+    int differ = 0;
+    int listed = 0;
+    int stale = 0;
+};
+
+constexpr float kNearHalf[3] = {2.0f, 2.0f, 2.0f};
+constexpr double kNearHeight = 0.25;
+constexpr double kNearBand = 0.5;
+
+// The points whose nearest points may differ, each explained in the pull
+// request that listed it: by scene, the point's seed, whether Detour's
+// lies outside the box, and the point Maul Nav finds, its x and z within
+// kWallMatch. A scene not listed allows none.
+struct NearAllowed
+{
+    const char* scene;
+    int seed;
+    bool boxed;
+    double x;
+    double z;
+};
+// Building 115 lies 2.33 m over the ground beside the ramp, past the
+// box's 2 m: Detour gives the ground below, Maul Nav the ramp's side, 1.7
+// m away within the box. Bowl 218: Detour's surface stands 0.28 m above
+// the triangles there, Maul Nav's 0.01 m.
+constexpr NearAllowed kNearAllowed[] = {{"building", 115, true, 17.4569, 4.6642},
+                                        {"bowl", 218, false, 31.3307, 100.6374}};
+constexpr int kNearAllowedCount = static_cast<int>(sizeof(kNearAllowed) / sizeof(kNearAllowed[0]));
+
+// A query point from a navmesh point and its seed.
+void Moved(int seed, const float base[3], float out[3])
+{
+    uint32_t state = static_cast<uint32_t>(seed) * 2654435761u + 12345u;
+    float v[3];
+    for (float& c : v)
+    {
+        state = state * 1664525u + 1013904223u;
+        c = static_cast<float>(state >> 8 & 0xFFFFu) / 65536.0f;
+    }
+    out[0] = base[0] + (v[0] * 3.0f - 1.5f);
+    out[1] = base[1] + (v[1] * 2.0f - 0.5f);
+    out[2] = base[2] + (v[2] * 3.0f - 1.5f);
+}
+
+void CompareNearest(const char* scene, DiffMaul* maul, const Detour& d, NearTally& t)
+{
+    bool seen[kNearAllowedCount] = {};
+    auto D = [](float v) { return static_cast<double>(v); };
+    for (int seed = 1; seed <= 2 * kPairs; ++seed)
+    {
+        float base[3];
+        if (!DiffMaulPoint(maul, static_cast<uint64_t>(seed), base))
+        {
+            continue;
+        }
+        float at[3];
+        Moved(seed, base, at);
+        float mp[3] = {0.0f, 0.0f, 0.0f};
+        float dp[3] = {0.0f, 0.0f, 0.0f};
+        bool mo = false;
+        bool dov = false;
+        int m = DiffMaulNearest(maul, at, kNearHalf, mp, &mo);
+        int r = DetourNearest(d, at, kNearHalf, dp, &dov);
+        t.queried += 1;
+        t.foundAgree += m == r ? 1 : 0;
+        if (m == 0 && r == 0)
+        {
+            continue;
+        }
+        double across = std::hypot(D(mp[0]) - D(dp[0]), D(mp[2]) - D(dp[2]));
+        double up = std::fabs(D(mp[1]) - D(dp[1]));
+        bool within = false;
+        bool agree = false;
+        if (m == 1 && r == 1)
+        {
+            t.bothFound += 1;
+            bool over = mo && dov;
+            t.bothOver += over ? 1 : 0;
+            agree = across <= kRayClose && (!over || up <= kNearHeight);
+            t.close += agree ? 1 : 0;
+            within =
+                over ? across <= kRayClose && up <= kNearBand : std::hypot(across, up) <= kWallBand;
+        }
+        bool boxed = r == 1 && (std::fabs(D(dp[0]) - D(at[0])) > D(kNearHalf[0]) ||
+                                std::fabs(D(dp[1]) - D(at[1])) > D(kNearHalf[1]) ||
+                                std::fabs(D(dp[2]) - D(at[2])) > D(kNearHalf[2]));
+        if (agree)
+        {
+            continue;
+        }
+        int k = -1;
+        for (int j = 0; j < kNearAllowedCount; ++j)
+        {
+            if (kNearAllowed[j].seed == seed && std::strcmp(kNearAllowed[j].scene, scene) == 0)
+            {
+                k = j;
+            }
+        }
+        if (k >= 0)
+        {
+            seen[k] = true;
+        }
+        bool matches = k >= 0 && m == 1 && std::fabs(D(mp[0]) - kNearAllowed[k].x) <= kWallMatch &&
+                       std::fabs(D(mp[2]) - kNearAllowed[k].z) <= kWallMatch;
+        bool listed = matches && (kNearAllowed[k].boxed ? boxed && !within : within);
+        t.differ += 1;
+        t.listed += listed ? 1 : 0;
+        Say("nearest %s %d: (%.4f %.4f %.4f): maul %d (%.4f %.4f %.4f)%s, detour %d (%.4f %.4f "
+            "%.4f)%s, %.4f m apart across, %.4f up, %s\n",
+            scene, seed, D(at[0]), D(at[1]), D(at[2]), m, D(mp[0]), D(mp[1]), D(mp[2]),
+            mo ? " over" : "", r, D(dp[0]), D(dp[1]), D(dp[2]), dov ? " over" : "", across, up,
+            listed   ? (boxed ? "Detour's outside the box, listed" : "within the band, listed")
+            : within ? "within the band, not listed"
+            : boxed  ? "Detour's outside the box, not listed"
+            : k >= 0 ? "past the band, though listed"
+                     : "past the band, not listed");
+    }
+    for (int k = 0; k < kNearAllowedCount; ++k)
+    {
+        if (!seen[k] && std::strcmp(kNearAllowed[k].scene, scene) == 0)
+        {
+            Say("nearest %s %d: the points no longer differ; remove it from kNearAllowed\n", scene,
+                kNearAllowed[k].seed);
+            t.stale += 1;
+        }
+    }
+}
+
 // Detour's move along the surface, as DiffMaulMove gives Maul Nav's.
 // Detour copies the wanted point when it reaches it, and a wall point
 // otherwise.
@@ -1484,6 +1650,31 @@ int main()
     }
     Say(moves ? "moves end together, or apart as listed\n" : "moves end apart past the list\n");
     pass = pass && moves;
+    // Nearest points: each agrees, or differs as kNearAllowed lists it.
+    bool nearest = true;
+    Say("\n%-10s %6s %8s %6s %6s %8s %8s %6s\n", "scene", "points", "found", "both", "over",
+        "close", "differ", "listed");
+    for (int32_t i = 0; i < DiffSceneCount(); ++i)
+    {
+        DiffScene scene = DiffGetScene(i);
+        Detour d;
+        DiffMaul* maul = DiffMaulBuild(&scene);
+        if (maul != nullptr && Build(scene, d))
+        {
+            NearTally t;
+            CompareNearest(scene.name, maul, d, t);
+            double queried = t.queried > 0 ? static_cast<double>(t.queried) : 1.0;
+            double both = t.bothFound > 0 ? static_cast<double>(t.bothFound) : 1.0;
+            Say("%-10s %6d %7.1f%% %6d %6d %7.1f%% %8d %6d\n", scene.name, t.queried,
+                100.0 * t.foundAgree / queried, t.bothFound, t.bothOver, 100.0 * t.close / both,
+                t.differ, t.listed);
+            nearest = nearest && t.listed == t.differ && t.stale == 0;
+        }
+        DiffMaulDestroy(maul);
+    }
+    Say(nearest ? "nearest points agree, or differ as listed\n"
+                : "nearest points differ past the list\n");
+    pass = pass && nearest;
     Counter counter;
     Say("\ncosts, best of five, reported and not gated; Maul Nav in 32 m tiles, Recast "
         "untiled; %s; load average %.2f\n",

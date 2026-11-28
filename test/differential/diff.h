@@ -92,6 +92,13 @@ extern "C"
     int32_t DiffMaulRayWalls(DiffMaul* maul, const float a[3], const float b[3], const double at[2],
                              double radius, float* segments, int32_t capacity);
 
+    // The point on the navmesh nearest at whose polygon lies within half
+    // round it, as mnavNavmesh_FindNearest finds it: 1 found, with the
+    // point in out and whether at lies over or under its polygon in over;
+    // 0 none.
+    int32_t DiffMaulNearest(DiffMaul* maul, const float at[3], const float half[3], float out[3],
+                            bool* over);
+
     // A move along the surface from the point on the polygon nearest a,
     // as DiffMaulPath snaps it, toward the point to: 0 reached to; 1
     // stopped by a wall; 2 any other end (a tile side unloaded, the node
