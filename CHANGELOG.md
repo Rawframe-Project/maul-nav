@@ -7,10 +7,27 @@ may change the API, the ABI and the tile formats.
 
 ## [1.5.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.4.0...v1.5.0) (2026-11-28)
 
+This release adds a filter cost paid once on entering an area. With
+every such cost at its default of 0, every path, field and tile is the
+same as 1.4.0's, bit for bit. Tiles baked by 1.4.0 still load.
 
 ### Added
 
-* **query:** a filter cost paid once on entering an area ([#391](https://github.com/Rawframe-Project/maul-nav/issues/391)) ([9570a56](https://github.com/Rawframe-Project/maul-nav/commit/9570a56ef014b1e8a7271764efa81160845218c2))
+- `mnavQueryFilter.enterCosts`: a cost per area type, 0 by default and
+  up to the new `MNAV_MAX_ENTER_COST`, paid once whenever a way steps
+  from one area into another, for the area it enters, and never for
+  staying in it: a door to open, water to wade into. The area a path
+  starts in is never paid; on a graph, whose start is a point, the
+  first edge pays for its area. The path searches (sliced searches,
+  reachability, corridor replans, link generation and hierarchical
+  paths with them), grid and graph paths and both kinds of flow field
+  pay it. Grid paths run A* instead of jump point search while an
+  included area has one, and `mnavQuery_FindShortestPath` refuses such
+  a filter with `mnav_errorInvalid`, as it does areas of different
+  costs. Every call that takes a filter refuses a NaN entering cost
+  with `mnav_errorInvalid`, and one below 0 or past the bound, an
+  infinity included, with `mnav_errorLimit`.
+  ([#391](https://github.com/Rawframe-Project/maul-nav/pull/391))
 
 ## [1.4.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.3.0...v1.4.0) (2026-11-28)
 
