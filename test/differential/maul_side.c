@@ -300,6 +300,24 @@ int32_t DiffMaulWallDistance(DiffMaul* maul, const float at[3], double radius, f
     return 1;
 }
 
+int32_t DiffMaulNearest(DiffMaul* maul, const float at[3], const float half[3], float out[3],
+                        bool* over)
+{
+    mnavNearest n;
+    mnavPos3 p = {at[0], at[1], at[2]};
+    if (mnavNavmesh_FindNearest(maul->navmesh, p, (mnavVec3){half[0], half[1], half[2]}, nullptr,
+                                &n) != mnav_success ||
+        n.polygon.slot == 0)
+    {
+        return 0;
+    }
+    out[0] = (float)n.point.x;
+    out[1] = (float)n.point.y;
+    out[2] = (float)n.point.z;
+    *over = n.over;
+    return 1;
+}
+
 int32_t DiffMaulMove(DiffMaul* maul, const float a[3], const float to[3], float start[3],
                      float end[3])
 {
