@@ -5,6 +5,13 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.5.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.4.0...v1.5.0) (2026-11-28)
+
+
+### Added
+
+* **query:** a filter cost paid once on entering an area ([#391](https://github.com/Rawframe-Project/maul-nav/issues/391)) ([9570a56](https://github.com/Rawframe-Project/maul-nav/commit/9570a56ef014b1e8a7271764efa81160845218c2))
+
 ## [1.4.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.3.0...v1.4.0) (2026-11-28)
 
 This release adds paths over a graph the host lays out itself, with no
