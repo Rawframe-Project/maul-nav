@@ -231,8 +231,11 @@ static void Open(mnavSearch* s, int32_t from, const Key* key, mnavPos3 a, mnavPo
     const mnavPolygon* entered = &s->navmesh->slots[key->slot].tile->mesh.polygons[key->polygon];
     double step = Distance(parent->at, via);
     double span = offMesh ? Distance(a, b) : 0.0;
-    double cost = parent->cost + step * (double)s->filter->costs[crossed->area] + linkCost +
-                  mnavEnterCost(s->filter, crossed->area, entered->area);
+    // A backward search walks the way from its end: the agent steps from
+    // the polygon opened into the parent's, and pays to enter that.
+    double enter = s->backward ? mnavEnterCost(s->filter, entered->area, crossed->area)
+                               : mnavEnterCost(s->filter, crossed->area, entered->area);
+    double cost = parent->cost + step * (double)s->filter->costs[crossed->area] + linkCost + enter;
     // Area, link and entering costs are positive or 0, so no step lowers
     // it.
     MNAV_ASSERT(cost >= parent->cost);

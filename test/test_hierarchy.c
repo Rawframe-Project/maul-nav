@@ -327,6 +327,70 @@ static void TestLinksBetweenClusters(void)
     mnavDestroyNavmesh(navmesh);
 }
 
+// Two tiles, a cluster each, a wall along their side with two gaps: one
+// at z 8 to 12 on the way from (4, 10) to (60, 10), farther apart than a
+// cluster's side, and one at z 25 to 31 out of it. A rug of area 2 runs
+// from the near gap to the end, and entering it costs 30: either way
+// pays that once, so both searches take the near gap. The end's join, a
+// search from the end backward, pays to enter what the agent walks into,
+// the rug, not what it opens: paying for the polygons opened instead
+// would leave out the rug's cost from the far gap's join alone, and make
+// that way look cheaper by 30.
+static void TestEnteringCostsAcrossClusters(void)
+{
+    // The scene's outlines go after the world's, which later tests bake.
+    const int32_t kept = s_outlineCount;
+    Box(0.0f, 0.0f, 64.0f, 32.0f, mnav_areaWalkable);
+    Box(28.0f, 8.0f, 64.0f, 12.0f, 2);
+    Box(31.0f, 0.0f, 33.0f, 8.0f, mnav_areaNone);
+    Box(31.0f, 12.0f, 33.0f, 25.0f, mnav_areaNone);
+    Box(31.0f, 31.0f, 33.0f, 32.0f, mnav_areaNone);
+    mnavBakeDef def = mnavDefaultBakeDef();
+    mnavBaker* baker = nullptr;
+    mnavNavmesh* navmesh = nullptr;
+    mnavNavmeshDef meshDef = NavmeshDefFor(&def);
+    CHECK(mnavCreateBaker(&def, &baker).result == mnav_success &&
+              mnavCreateNavmesh(&meshDef, &navmesh).result == mnav_success,
+          "baker and navmesh");
+    uint8_t* buffer = malloc(CAPACITY);
+    for (int32_t x = 0; x < 2; ++x)
+    {
+        size_t size = 0;
+        const mnavBake2DInput input = {&s_outlines[kept], s_outlineCount - kept, nullptr};
+        CHECK(mnavBaker_BakeTile2D(baker, &input, x, 0, nullptr) == mnav_success &&
+                  mnavBaker_CopyTile(baker, buffer, CAPACITY, &size) == mnav_success &&
+                  mnavNavmesh_StageTile(navmesh, buffer, size).result == mnav_success,
+              "a tile");
+    }
+    free(buffer);
+    s_outlineCount = kept;
+    mnavDestroyBaker(baker);
+    CHECK(mnavNavmesh_Commit(navmesh) == mnav_success, "committed");
+    mnavQueryFilter filter = mnavDefaultQueryFilter();
+    filter.enterCosts[2] = 30.0f;
+    mnavQuery* query = Query(4096);
+    mnavHierarchy* hierarchy = Hierarchy(1);
+    CHECK(mnavHierarchy_Build(hierarchy, query, navmesh, &filter, nullptr) == mnav_success,
+          "built");
+    mnavNearest a = On(navmesh, 4.0, 10.0);
+    mnavNearest b = On(navmesh, 60.0, 10.0);
+    mnavPath plain;
+    mnavPath through;
+    CHECK(mnavQuery_FindPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, &filter,
+                             &plain) == mnav_success &&
+              plain.end == mnav_pathFound && plain.length < 60.0 &&
+              plain.cost == plain.length + 30.0,
+          "plain, over the rug, paying to enter it");
+    CHECK(mnavQuery_FindHierarchicalPath(query, hierarchy, navmesh, a.polygon, a.point, b.polygon,
+                                         b.point, &through) == mnav_success &&
+              through.end == mnav_pathFound && through.length < 60.0 &&
+              through.cost == through.length + 30.0,
+          "through the hierarchy, over the rug too");
+    mnavDestroyHierarchy(hierarchy);
+    mnavDestroyQuery(query);
+    mnavDestroyNavmesh(navmesh);
+}
+
 static void TestOneWayLinkInTheEndCluster(void)
 {
     // A one-way link over the wall at z = 60, both ends in the cluster of
@@ -1089,6 +1153,7 @@ int main(int argc, char** argv)
     TestLimitsAndChecks();
     TestLinksBetweenClusters();
     TestOneWayLinkInTheEndCluster();
+    TestEnteringCostsAcrossClusters();
     TestSplitWorld();
     TestChangeAcrossASide();
     TestUpdatePastTheEdgeLimit();
