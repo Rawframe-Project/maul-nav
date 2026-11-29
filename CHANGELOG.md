@@ -5,6 +5,19 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.6.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.5.0...v1.6.0) (2026-11-29)
+
+
+### Added
+
+* **query:** straight paths that weigh area costs ([#398](https://github.com/Rawframe-Project/maul-nav/issues/398)) ([01ee6ee](https://github.com/Rawframe-Project/maul-nav/commit/01ee6ee97404a412f9359a72e1792218e7cb48a7))
+
+
+### Changed
+
+* **query:** check a filter in one branch-free pass ([#405](https://github.com/Rawframe-Project/maul-nav/issues/405)) ([83a88f2](https://github.com/Rawframe-Project/maul-nav/commit/83a88f2db059ad521304c485517e8f6ad78234f3))
+* **query:** pull uniform-cost paths with no extra work ([#400](https://github.com/Rawframe-Project/maul-nav/issues/400)) ([e7b4b5a](https://github.com/Rawframe-Project/maul-nav/commit/e7b4b5aefd10e87ae65325f21f179023246389be))
+
 ## [1.5.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.4.0...v1.5.0) (2026-11-28)
 
 This release adds a filter cost paid once on entering an area. With
