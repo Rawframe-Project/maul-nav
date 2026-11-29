@@ -24,7 +24,7 @@
 #include <string.h>
 
 // The calls below: one per point, end, center or radius they take.
-#define RANGE_CALLS 37
+#define RANGE_CALLS 41
 
 // The bound, and the next double past it.
 static const double s_at = MNAV_MAX_QUERY_DISTANCE;
@@ -181,6 +181,12 @@ static int32_t Calls(const Callees* c, mnavPos3 p, double r, bool pointPast, boo
         mnavQuery_FindRandomPointAround(query, navmesh, a.polygon, a.point, r, 7, nullptr, &point),
         mnavNavFlow_Build(c->navFlow, navmesh, &goal, 1, nullptr),
         mnavNavFlow_Begin(c->navFlow, navmesh, &all, &goal, 1, nullptr),
+        mnavQuery_FindCorridorCornersFiltered(query, &moved[2], navmesh, nullptr, &corners),
+        mnavQuery_FindCorridorCornersFiltered(query, &moved[3], navmesh, nullptr, &corners),
+        mnavQuery_FindCorridorAreasFiltered(query, &moved[4], navmesh, nullptr, nullptr, runs, 8,
+                                            &count),
+        mnavQuery_FindCorridorAreasFiltered(query, &moved[5], navmesh, nullptr, nullptr, runs, 8,
+                                            &count),
     };
     int32_t wrong = 0;
     for (int32_t i = 0; i < RANGE_CALLS; ++i)

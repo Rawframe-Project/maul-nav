@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // Query filters: area costs, the costs of entering areas and inclusion in
-// the nearest point, the path searches and the raycast, and a bad filter
-// refused by every call that takes one. Hand cells are 0.25 m.
+// the nearest point, the path searches and the raycast, straight paths
+// that weigh the costs, and a bad filter refused by every call that takes
+// one. Hand cells are 0.25 m.
 
 #include "defs_for.h"
 #include "hand_tiles.h"
@@ -97,6 +98,103 @@ static void TestCostsChooseTheWay(void)
     filter.areas &= ~((uint64_t)1 << 2);
     path = Walk(query, navmesh, &filter);
     CHECK(path.polygonCount == 5 && fabs(path.length - round) < 1.0e-12, "the bridge left out");
+    mnavDestroyQuery(query);
+    mnavDestroyNavmesh(navmesh);
+}
+
+// What the way from (7.5, 5.5) to (17.5, 9.5) costs when it crosses onto
+// the bridge at (10, 7.5 - d) and off it at (15, 7.5 + d), the bridge at
+// cost per meter and the squares at 1.
+static double Over(double d, double cost)
+{
+    return 2.0 * sqrt(6.25 + (2.0 - d) * (2.0 - d)) + cost * sqrt(25.0 + 4.0 * d * d);
+}
+
+// The d that makes Over least, by a golden-section search far finer than
+// a millimeter.
+static double Least(double cost)
+{
+    double lo = 0.0;
+    double hi = 2.0;
+    for (int32_t i = 0; i < 200; ++i)
+    {
+        double x1 = lo + (hi - lo) / 3.0;
+        double x2 = hi - (hi - lo) / 3.0;
+        if (Over(x1, cost) <= Over(x2, cost))
+        {
+            hi = x2;
+        }
+        else
+        {
+            lo = x1;
+        }
+    }
+    return 0.5 * (lo + hi);
+}
+
+static void TestStraightPathsWeighCosts(void)
+{
+    mnavNavmesh* navmesh = MakeBridge();
+    mnavQuery* query = MakeQuery();
+    mnavNearest a = On(navmesh, nullptr, 7.5, 5.5);
+    mnavNearest b = On(navmesh, nullptr, 17.5, 9.5);
+    // At 1.25 per meter the bridge is still the way, and the straight
+    // path crosses it squarer than by length, through (10, 6.5) and
+    // (15, 8.5): it bends where it goes on and off, where the way costs
+    // least.
+    mnavQueryFilter filter = mnavDefaultQueryFilter();
+    filter.costs[2] = 1.25f;
+    mnavPath path = {0};
+    CHECK(mnavQuery_FindPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, &filter,
+                             &path) == mnav_success &&
+              path.end == mnav_pathFound && path.polygonCount == 3 && path.pointCount == 4,
+          "over the bridge, bent twice");
+    double d = Least(1.25);
+    CHECK(path.points[1].x == 10.0 && path.points[2].x == 15.0 &&
+              fabs(path.points[1].z - (7.5 - d)) < 1.0e-5 &&
+              fabs(path.points[2].z - (7.5 + d)) < 1.0e-5 && d < 1.0,
+          "on and off where the way costs least");
+    // A corridor made from that path gives the same corners under the
+    // same filter, and the plain pull without one.
+    static mnavPolygonId buffer[16];
+    mnavCorridor corridor;
+    mnavCorners corners = {0};
+    mnavPos3 weighed[4] = {path.points[0], path.points[1], path.points[2], path.points[3]};
+    CHECK(mnavResetCorridor(&corridor, buffer, 16, a.polygon, a.point) == mnav_success &&
+              mnavSetCorridor(&corridor, &path) == mnav_success &&
+              mnavQuery_FindCorridorCornersFiltered(query, &corridor, navmesh, &filter, &corners) ==
+                  mnav_success &&
+              corners.pointCount == 4 && memcmp(corners.points, weighed, sizeof(weighed)) == 0,
+          "the corridor's corners, weighed, the same");
+    CHECK(mnavQuery_FindCorridorCorners(query, &corridor, navmesh, &corners) == mnav_success &&
+              corners.pointCount == 2,
+          "the corridor's corners by length, straight");
+    mnavAreaRun runs[4];
+    int32_t count = 0;
+    CHECK(mnavQuery_FindCorridorAreasFiltered(query, &corridor, navmesh, &filter, &corners, runs, 4,
+                                              &count) == mnav_success &&
+              count == 3 && runs[1].area == 2 && runs[1].start.x == 10.0 &&
+              runs[1].start.z == weighed[1].z && runs[2].start.x == 15.0 &&
+              runs[2].start.z == weighed[2].z,
+          "the areas along the weighed corners");
+    // Pulled by length, as Detour pulls: straight, through (10, 6.5).
+    filter.pullByLength = true;
+    CHECK(mnavQuery_FindPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, &filter,
+                             &path) == mnav_success &&
+              path.polygonCount == 3 && path.pointCount == 2,
+          "by length: straight");
+    CHECK(mnavQuery_FindCorridorCornersFiltered(query, &corridor, navmesh, &filter, &corners) ==
+                  mnav_success &&
+              corners.pointCount == 2,
+          "the corridor's corners by length under the filter, straight");
+    // Every area at the same cost: one run, the plain pull.
+    filter = mnavDefaultQueryFilter();
+    filter.costs[1] = 3.0f;
+    filter.costs[2] = 3.0f;
+    CHECK(mnavQuery_FindPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, &filter,
+                             &path) == mnav_success &&
+              path.pointCount == 2,
+          "one cost throughout: straight");
     mnavDestroyQuery(query);
     mnavDestroyNavmesh(navmesh);
 }
@@ -470,6 +568,7 @@ static void TestEveryCallChecksItsFilter(void)
 int main(void)
 {
     TestCostsChooseTheWay();
+    TestStraightPathsWeighCosts();
     TestEnteringCosts();
     TestCheapAreasKeepTheSearchExact();
     TestExcludedAreasElsewhere();

@@ -120,6 +120,11 @@ typedef struct mnavPortal
     // At a takeoff point, the off-mesh link crossed next, as the search
     // node's low; -1 otherwise.
     int32_t link;
+    // The cost per meter of the polygon it leads into, 0 when the pull is
+    // by length; and, where the cost changes, the fraction of the way from
+    // left to right the straight path crosses it.
+    float cost;
+    double pin;
 } mnavPortal;
 
 // A search in progress: the end it heads for, what stopped ways on, and
@@ -242,7 +247,7 @@ struct mnavQuery
     // nodes plus one bound both. Then the links crossed. The exact search,
     // which pulls no corridor, keeps a table of the nodes it made there:
     // the node table's size of int32_t, at most four per node, where the
-    // portals hold 56 bytes per node.
+    // portals hold two of 64 bytes per node.
     union
     {
         mnavPortal* portals;

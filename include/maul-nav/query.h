@@ -50,6 +50,14 @@ extern "C"
         // cost per meter: NaN with mnav_errorInvalid, below 0 or past the
         // bound, an infinity included, with mnav_errorLimit.
         float enterCosts[MNAV_AREA_TYPES];
+        // Whether straight paths are pulled tight by length alone, as
+        // Detour pulls them; false by default. Otherwise a straight path
+        // weighs each area's cost per meter: where the cost changes along
+        // the corridor it is pulled tight run by run, crossing from one
+        // run into the next where the way costs least, so it never costs
+        // more than the path pulled by length, and is that path where
+        // every area it crosses costs the same per meter.
+        bool pullByLength;
     } mnavQueryFilter;
 
 // The cookie mnavDefaultQueryFilter sets and every query checks.
@@ -254,7 +262,10 @@ extern "C"
         // Each point is chosen toward the end point, so
         // the cost from a to b may differ from the cost from b to a.
         double cost;
-        // That way's length in meters; the straight path is never longer.
+        // That way's length in meters. The straight path never costs more
+        // than the corridor pulled tight by length, and where every area
+        // the corridor crosses costs the same per meter, or under a filter
+        // that pulls by length, it is that path, never longer than the way.
         double length;
         // The polygons from the start polygon on, each visit once: a polygon
         // an off-mesh link leaves and lands back on appears before the link
@@ -262,8 +273,9 @@ extern "C"
         const mnavPolygonId* polygons;
         int32_t polygonCount;
         // The straight path from the start point, the corridor pulled
-        // tight: its corners and, last, the end point or, short of it, the
-        // point where the way searched crossed the last edge. In the
+        // tight, weighing the filter's costs per meter as its pullByLength
+        // describes: its corners and, last, the end point or, short of it,
+        // the point where the way searched crossed the last edge. In the
         // context's memory until its next search; never cut short.
         const mnavPos3* points;
         int32_t pointCount;
@@ -675,7 +687,9 @@ extern "C"
                                                                  int32_t* validCountOut);
 
     /// Finds a corridor's straight path from its position to its target:
-    /// the funnel over the portals between its polygons.
+    /// the funnel over the portals between its polygons, by length, as
+    /// under a filter that pulls by length; mnavQuery_FindCorridorCornersFiltered
+    /// weighs a filter's costs.
     ///
     /// @param query    The context; its memory holds the corners.
     /// @param corridor The corridor.
@@ -731,6 +745,64 @@ extern "C"
     MNAV_NODISCARD MNAV_API mnavResult mnavQuery_FindCorridorAreas(
         mnavQuery* query, const mnavCorridor* corridor, const mnavNavmesh* navmesh,
         mnavCorners* cornersOut, mnavAreaRun* runsOut, int32_t capacity, int32_t* countOut);
+
+    /// Finds a corridor's straight path as mnavQuery_FindCorridorCorners
+    /// does, weighing a filter's costs per meter as its pullByLength
+    /// describes: the straight path mnavQuery_FindPath gives under the
+    /// same filter, for the same corridor, position and target. The
+    /// filter's costs alone are read; the corridor's polygons and links
+    /// are taken as they are, as mnavQuery_FindCorridorCorners takes them.
+    ///
+    /// @param query    The context; its memory holds the corners.
+    /// @param corridor The corridor.
+    /// @param navmesh  The navmesh.
+    /// @param filter   The costs to weigh, or NULL to pull by length.
+    /// @param cornersOut Receives the straight path. Zeroed on any failure but
+    ///                   mnav_errorBusy, which leaves it as it was.
+    /// @return As mnavQuery_FindCorridorCorners; also `mnav_errorInvalid` for
+    /// a filter not built from mnavDefaultQueryFilter or with a NaN cost, and
+    /// `mnav_errorLimit` for a filter cost past MNAV_MIN_AREA_COST or
+    /// MNAV_MAX_AREA_COST, an infinity included. Also `mnav_errorBusy` when
+    /// called back in from host code a call using the context runs (a link
+    /// generation's clearance test, a hierarchy's allocator as it builds),
+    /// one misuse counted.
+    /// @par Thread safety
+    /// Safe from any thread; the context is used by one thread at a time.
+    MNAV_NODISCARD MNAV_API mnavResult mnavQuery_FindCorridorCornersFiltered(
+        mnavQuery* query, const mnavCorridor* corridor, const mnavNavmesh* navmesh,
+        const mnavQueryFilter* filter, mnavCorners* cornersOut);
+
+    /// Finds the areas along a corridor's straight path as
+    /// mnavQuery_FindCorridorAreas does, along the straight path
+    /// mnavQuery_FindCorridorCornersFiltered gives under a filter.
+    ///
+    /// @param query      The context; its memory holds the corners.
+    /// @param corridor   The corridor.
+    /// @param navmesh    The navmesh.
+    /// @param filter     The costs to weigh, or NULL to pull by length.
+    /// @param cornersOut Receives the straight path, or NULL. Zeroed on any
+    ///                   failure but mnav_errorBusy, which leaves it as it was.
+    /// @param runsOut    Receives the runs, in order. May be NULL when
+    ///                   capacity is 0. Zeroed over the capacity on any
+    ///                   failure but mnav_errorCapacity, which keeps the first
+    ///                   capacity, and mnav_errorBusy, which leaves it as it
+    ///                   was.
+    /// @param capacity   How many runs fit, at least 0.
+    /// @param countOut   Receives how many runs there are, also when they do not
+    ///                   all fit. Zeroed on any failure but mnav_errorCapacity,
+    ///                   which gives the total, and mnav_errorBusy, which leaves
+    ///                   it as it was.
+    /// @return As mnavQuery_FindCorridorAreas; also as
+    /// mnavQuery_FindCorridorCornersFiltered for the filter. Also
+    /// `mnav_errorBusy` when called back in from host code a call using the
+    /// context runs (a link generation's clearance test, a hierarchy's
+    /// allocator as it builds), one misuse counted.
+    /// @par Thread safety
+    /// Safe from any thread; the context is used by one thread at a time.
+    MNAV_NODISCARD MNAV_API mnavResult mnavQuery_FindCorridorAreasFiltered(
+        mnavQuery* query, const mnavCorridor* corridor, const mnavNavmesh* navmesh,
+        const mnavQueryFilter* filter, mnavCorners* cornersOut, mnavAreaRun* runsOut,
+        int32_t capacity, int32_t* countOut);
 
     // The fastest mnavSteer may steer, and the longest distance it slows
     // or stops within, in meters per second and meters.

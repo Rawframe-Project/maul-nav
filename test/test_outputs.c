@@ -222,6 +222,17 @@ static void TestNoOwner(void)
               CLEARED(corners) && CLEARED(count) && Zeroed(runs, sizeof(runs)),
           "mnavQuery_FindCorridorAreas");
     FillAll();
+    CHECK(mnavQuery_FindCorridorCornersFiltered(nullptr, &corridor, navmesh, nullptr,
+                                                &s_out.corners) == mnav_errorInvalid &&
+              CLEARED(corners),
+          "mnavQuery_FindCorridorCornersFiltered");
+    FillAll();
+    Fill(runs, sizeof(runs));
+    CHECK(mnavQuery_FindCorridorAreasFiltered(nullptr, &corridor, navmesh, nullptr, &s_out.corners,
+                                              runs, ROOM, &s_out.count) == mnav_errorInvalid &&
+              CLEARED(corners) && CLEARED(count) && Zeroed(runs, sizeof(runs)),
+          "mnavQuery_FindCorridorAreasFiltered");
+    FillAll();
     CHECK(mnavQuery_MoveCorridor(nullptr, &corridor, navmesh, at, nullptr, &s_out.move) ==
                   mnav_errorInvalid &&
               CLEARED(move),

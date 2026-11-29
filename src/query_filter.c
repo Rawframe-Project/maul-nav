@@ -20,8 +20,12 @@
 
 // The filter a NULL one stands for, mnavDefaultQueryFilter's: every
 // walkable area at a cost of 1.
-static const mnavQueryFilter s_default = {
-    MNAV_QUERY_FILTER_COOKIE, {ONES16, ONES16, ONES16, ONES16}, WALKABLE_AREAS, ~(uint64_t)0, {0}};
+static const mnavQueryFilter s_default = {MNAV_QUERY_FILTER_COOKIE,
+                                          {ONES16, ONES16, ONES16, ONES16},
+                                          WALKABLE_AREAS,
+                                          ~(uint64_t)0,
+                                          {0},
+                                          false};
 
 static_assert(sizeof(s_default.costs) == 64 * sizeof(float), "the default lists 64 costs");
 
