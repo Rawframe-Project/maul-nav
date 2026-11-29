@@ -5,6 +5,35 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.6.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.0...v1.6.1) (2026-11-29)
+
+This release makes path searches and nearest-point queries faster.
+Every node, corridor, cost, path and nearest point is the same as
+1.6.0's, bit for bit.
+
+### Changed
+
+- `mnavNavmesh_FindNearest` walks a tree of each tile's polygon bounds
+  instead of scanning every polygon in its box and working out each
+  one's bounds on every call. On the differential's scenes it takes
+  0.18 to 0.22 us per pair of calls where it took 0.33 to 0.49 us, and
+  0.95 to 1.11 times Detour's instructions where it took 1.16 to 2.39
+  times. The tree is made when a tile is staged and freed with it:
+  2n - 1 nodes of 16 bytes for a tile of n polygons, from the navmesh's
+  memory, so staging a tile can now also fail for memory there. The
+  tile format does not change.
+  ([#408](https://github.com/Rawframe-Project/maul-nav/pull/408))
+- A path search that ended (`mnavQuery_FindPath`,
+  `mnavQuery_FinishPath`, `mnavQuery_CheckReachable`) takes its nodes
+  out of the context's node table again, so the next search no longer
+  clears the whole table first; a search too large for that to pay
+  leaves the table to be cleared as before. The search's heuristic also
+  looks only at the off-mesh link kinds that have an attached link.
+  Between random points of the world's stored tiles, with no filter,
+  `mnavQuery_CheckReachable` takes 0.54 us where it took 0.91 us, and
+  `mnavQuery_FindPath` 0.64 us where it took 1.01 us.
+  ([#406](https://github.com/Rawframe-Project/maul-nav/pull/406))
+
 ## [1.6.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.5.0...v1.6.0) (2026-11-29)
 
 This release makes straight paths weigh the filter's area costs, and
