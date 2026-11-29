@@ -5,6 +5,52 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.6.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.5.0...v1.6.0) (2026-11-29)
+
+This release makes straight paths weigh the filter's area costs, and
+makes the queries that take a filter cheaper. Under a filter whose
+included areas all cost the same per meter, and with no filter, every
+path, corner, field and tile is the same as 1.5.0's, bit for bit; where
+a corridor crosses areas of different costs per meter, its straight
+path changes, as described below. Tiles baked by 1.5.0 still load. The
+query filter grows by one field, so a program built against 1.5.0's
+headers must be rebuilt, as for any minor release.
+
+### Added
+
+- Straight paths weigh the filter's cost per meter of each area. Where
+  a corridor passes from one cost to another, the straight path is
+  pulled tight run by run and crosses into the next run where the way
+  costs least, so that it never costs more than the corridor pulled
+  tight by length; under one cost it is that path. Before, the path
+  could cut across a dear polygon the search had chosen to walk round,
+  and cost up to 1.6 times what Detour's did on the differential's
+  scenes; now none costs more than Detour's.
+  `mnavQueryFilter.pullByLength`, false by default, pulls by length
+  alone, as Detour does. `mnavQuery_FindCorridorCornersFiltered` and
+  `mnavQuery_FindCorridorAreasFiltered` take a filter and give the
+  straight path `mnavQuery_FindPath` gave for the same corridor;
+  `mnavQuery_FindCorridorCorners` and `mnavQuery_FindCorridorAreas`
+  pull by length, as before. `mnavPath.length`'s promise that the
+  straight path is never longer than the way searched now holds only
+  where every area the corridor crosses costs the same per meter, or
+  under `pullByLength`; with costs, the straight path never costs more
+  than the corridor pulled tight by length.
+  ([#398](https://github.com/Rawframe-Project/maul-nav/pull/398))
+
+### Changed
+
+- Checking a query filter takes one pass with no branch per area, and
+  falls back to finding which status to give only when a value is
+  wrong; the same filters pass and the same statuses refuse the rest.
+  A raycast with a filter retires 25% to 44% fewer instructions, a
+  path 11% to 15% fewer.
+  ([#405](https://github.com/Rawframe-Project/maul-nav/pull/405))
+- Paths under one cost per meter pay almost nothing for the weighing:
+  the funnel that writes them is the one before it, and a path with no
+  filter reads no area's cost.
+  ([#400](https://github.com/Rawframe-Project/maul-nav/pull/400))
+
 ## [1.5.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.4.0...v1.5.0) (2026-11-28)
 
 This release adds a filter cost paid once on entering an area. With
