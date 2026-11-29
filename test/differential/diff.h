@@ -36,6 +36,22 @@ extern "C"
     // them; NULL on failure.
     DiffMaul* DiffMaulBuild(const DiffScene* scene);
 
+    // A box on the ground, from (x0, z0) to (x1, z1), at every height.
+    typedef struct DiffArea
+    {
+        float x0;
+        float z0;
+        float x1;
+        float z1;
+    } DiffArea;
+
+    // Builds as DiffMaulBuild does, the ground within area of area type 2.
+    DiffMaul* DiffMaulBuildAreas(const DiffScene* scene, const DiffArea* area);
+
+    // The filter the paths, and the points they snap, use from now on:
+    // area 2 at cost per meter, or left out.
+    void DiffMaulSetArea2(DiffMaul* maul, float cost, bool excluded);
+
     // Bakes every tile as DiffMaulBuild does, without loading them; the
     // tiles' bytes in all, or -1 on failure.
     int64_t DiffMaulBake(const DiffScene* scene);
