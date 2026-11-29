@@ -481,10 +481,12 @@ MNAV_NODISCARD static bool Nearer(const mnavQuery* query, int32_t a, int32_t b)
 double mnavHeuristicScale(const mnavNavmesh* navmesh, const mnavQueryFilter* filter)
 {
     double scale = mnavCheapest(filter);
-    for (int32_t k = 0; k < MNAV_LINK_KINDS; ++k)
+    // Only the kinds the navmesh has links of and the filter crosses.
+    uint64_t kinds = navmesh->linkKinds & filter->kinds;
+    for (int32_t k = 0; kinds != 0 && k < MNAV_LINK_KINDS; ++k)
     {
         double perMeter = navmesh->costPerMeter[k];
-        scale = mnavCrosses(filter, (mnavLinkKind)k) && perMeter < scale ? perMeter : scale;
+        scale = ((kinds >> k) & 1u) != 0 && perMeter < scale ? perMeter : scale;
     }
     return scale;
 }
@@ -774,6 +776,27 @@ mnavResult mnavQuery_ContinuePath(mnavQuery* query, const mnavNavmesh* navmesh, 
     return result;
 }
 
+// Takes an ended search's nodes out of the table again, newest first so
+// that each one's probe still finds it, when that costs less than the next
+// search clearing the whole table, which then clears nothing: a probe
+// costs about as much as clearing FORGET_CELLS cells.
+#define FORGET_CELLS 32u
+
+static void Forget(mnavQuery* query)
+{
+    if ((uint32_t)query->nodeCount * FORGET_CELLS > query->tableMask + 1u)
+    {
+        return;
+    }
+    for (int32_t k = query->nodeCount - 1; k >= 0; --k)
+    {
+        const mnavSearchNode* node = &query->nodes[k];
+        query->table[mnavFindNode(query, node->slot, node->polygon, node->tag, node->low)] =
+            MNAV_NO_NODE;
+    }
+    query->tableClean = true;
+}
+
 mnavResult mnavFinishPathWork(mnavQuery* query, const mnavNavmesh* navmesh, mnavPath* pathOut)
 {
     if (query != nullptr && mnavHostCalledBack(&query->host))
@@ -810,6 +833,7 @@ mnavResult mnavFinishPathWork(mnavQuery* query, const mnavNavmesh* navmesh, mnav
                           0};
     mnavKeepPath(query, pathOut);
     s->active = false;
+    Forget(query);
     return mnav_success;
 }
 
@@ -908,6 +932,7 @@ mnavResult mnavCheckReachableWork(mnavQuery* query, const mnavNavmesh* navmesh,
     mnavSearch* s = &query->search;
     *endOut = s->found != MNAV_NO_NODE ? mnav_pathFound : EndOf(s);
     s->active = false;
+    Forget(query);
     return mnav_success;
 }
 
