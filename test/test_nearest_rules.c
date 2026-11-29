@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Sirac Ozmen
 //
 // The nearest point's score on hand-built tiles: the height beyond
-// the agent's step over a polygon, the distance beside one; and the detail
-// surface's height where its triangles meet or one is degenerate.
+// the agent's step over a polygon, the distance beside one, and ties; and
+// the detail surface's height where its triangles meet or one is
+// degenerate.
 
 #include "defs_for.h"
 #include "hand_tiles.h"
@@ -21,10 +22,8 @@
 // platform.
 #define DIAGONAL_HASH 0x940dc166358b0af7ull
 
-// A navmesh of one hand tile at (0, 0): a low floor from cell x = 0 to 40
-// and a high one from 41 to 80, both from z = 0 to 40, the high one some
-// cell heights up (s_handTwoFloors8, 10 and 24).
-static mnavNavmesh* TwoFloors(const uint8_t* bytes, size_t size)
+// A navmesh of one hand tile at (0, 0).
+static mnavNavmesh* OneTile(const uint8_t* bytes, size_t size)
 {
     mnavBakeDef def = mnavDefaultBakeDef();
     mnavNavmesh* navmesh = nullptr;
@@ -49,7 +48,7 @@ static void TestStepDecidesOverAgainstBeside(void)
 {
     // Cells of 0.25 m and 0.125 m; the step is 0.75 m. The low floor ends
     // at x = 10 m, the high one begins at 10.25 m.
-    mnavNavmesh* navmesh = TwoFloors(s_handTwoFloors24, sizeof(s_handTwoFloors24));
+    mnavNavmesh* navmesh = OneTile(s_handTwoFloors24, sizeof(s_handTwoFloors24));
     // At the high floor's height (3 m), over the low floor 0.35 m from the
     // high one's edge: the low floor scores (3 - 0.75)^2, the high one
     // 0.35^2 by distance.
@@ -62,7 +61,7 @@ static void TestStepDecidesOverAgainstBeside(void)
     // high floor's edge: the low floor scores (1 - 0.75)^2 = 0.0625 and
     // wins over the high floor's 0.65^2, though its plain distance of 1 m
     // would lose.
-    navmesh = TwoFloors(s_handTwoFloors8, sizeof(s_handTwoFloors8));
+    navmesh = OneTile(s_handTwoFloors8, sizeof(s_handTwoFloors8));
     CHECK(NearestPolygon(navmesh, 9.6, 1.0) == 0, "the step, not the distance, scores over");
     // 1.6 m over the low floor, 0.35 m from the high one's edge and 0.6 m
     // above it: (1.6 - 0.75)^2 = 0.7225 loses to 0.35^2 + 0.6^2 = 0.4825.
@@ -72,8 +71,25 @@ static void TestStepDecidesOverAgainstBeside(void)
     // the low floor scores (1.25 - 0.75)^2 = 0.25 and the high one 0.5^2,
     // exactly; the tie goes to the nearer, the high floor at 0.5 m, not
     // the low one 1.25 m below.
-    navmesh = TwoFloors(s_handTwoFloors10, sizeof(s_handTwoFloors10));
+    navmesh = OneTile(s_handTwoFloors10, sizeof(s_handTwoFloors10));
     CHECK(NearestPolygon(navmesh, 9.75, 1.25) == 1, "a tie in score goes to the nearer");
+    mnavDestroyNavmesh(navmesh);
+}
+
+static void TestTieGoesToTheLowerIndex(void)
+{
+    // Polygon 0 from (10, 0) to (15, 5), 1 from (5, 0) to (10, 5) and 2
+    // from (5, 5) to (10, 10), all flat: at their common corner (10, 5)
+    // each scores 0 at the same distance, and polygon 0 wins, though the
+    // polygon tree splits by x and reaches the two to the west first.
+    mnavNavmesh* navmesh = OneTile(s_handEllMirrored, sizeof(s_handEllMirrored));
+    CHECK(NearestPolygon(navmesh, 10.0, 0.25) == 0, "the lower index");
+    // On the edge between 1 and 2 alone, 1 wins.
+    mnavNearest n;
+    CHECK(mnavNavmesh_FindNearest(navmesh, (mnavPos3){7.5, 0.25, 5.0}, (mnavVec3){4.0f, 4.0f, 4.0f},
+                                  nullptr, &n) == mnav_success &&
+              n.polygon.slot != 0 && n.polygon.polygon == 1,
+          "the lower index of two");
     mnavDestroyNavmesh(navmesh);
 }
 
@@ -144,6 +160,7 @@ static void TestDegenerateTriangle(void)
 int main(void)
 {
     TestStepDecidesOverAgainstBeside();
+    TestTieGoesToTheLowerIndex();
     TestHeightsOnADiagonal();
     TestDegenerateTriangle();
     return s_failures == 0 ? 0 : 1;

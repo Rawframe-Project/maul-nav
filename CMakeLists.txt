@@ -105,6 +105,7 @@ add_library(maul-nav ${MAUL_LIBRARY_KIND}
     src/query_filter.c
     src/raycast.c
     src/planar.c
+    src/polygon_tree.c
     src/polymesh.c
     src/raster.c
     src/region.c

@@ -32,7 +32,7 @@ host geometry ── bake_input, input (checks) ── tile_index (optional, sha
        │                       │
    flight_baker ─ flight_tile  tile_cache ─ field_pack ─ lz
        │                       │
-   flight_volume            navmesh ─ commit, modifiers, offmesh
+   flight_volume            navmesh, polygon_tree ─ commit, modifiers, offmesh
        │                       │
    flight_search,           nearest, path, funnel, shortest, raycast, surface,
    flight_probe             corridor, spatial, grid, linkgen, hierarchy, navflow
