@@ -69,16 +69,21 @@ cmake --build out/differential --target differential
 ./out/differential/differential
 ```
 
-After the agreement table it prints what each library costs on the same scenes, the best of five runs, reported and never gated. When `GITHUB_STEP_SUMMARY` names a file, as in a GitHub Actions job, it appends the whole report to it too: CI shows a passing test's output nowhere in the job's log, so the report is on the job's summary page. The `differential-report` job builds the harness alone with the same preset and keeps the report as the artifact `differential-report` for a week, which the API can read. The header says Maul Nav is measured in 32 m tiles and Recast untiled:
+After the agreement table it prints what each library costs on the same scenes, the best of five runs, reported and never gated. When `GITHUB_STEP_SUMMARY` names a file, as in a GitHub Actions job, it appends the whole report to it too: CI shows a passing test's output nowhere in the job's log, so the report is on the job's summary page. The `differential-report` job builds the harness alone with the same preset and keeps the report as the artifact `differential-report` for a week, which the API can read. Both sides are measured on the same 32 m tiles: Recast bakes each tile of the scene's bounds with a border of the agent's radius and 3 cells, as its tile sample does, and Detour queries the tiled navmesh those tiles make, apart from the untiled one the agreement tables use. Each query stage is measured on its own, over the same pairs, each made ready first (both ends snapped, the path's corridor found):
 
 | Measure | What both sides do |
 |---|---|
-| `bake` | The whole scene. Maul Nav bakes every 32 m tile and copies its bytes; Recast builds one untiled mesh and Detour's navmesh data from it. |
+| `bake` | The whole scene: every 32 m tile of its bounds. Maul Nav bakes each and copies its bytes; Recast bakes each into Detour's tile data. Both rasterize the whole mesh into each tile, clipping it to the tile. |
+| `tile` | `bake` over the number of tiles. |
 | `path` | One pair, averaged over the pairs both sides snap to a polygon (as the agreement table counts them), so both search every pair measured: the nearest polygon at each end, the search and the straight path. |
+| `nearest` | The nearest polygon at both ends of a pair, within 0.5 m across and 2 m up or down: `mnavNavmesh_FindNearest`, Detour's `findNearestPoly`. |
+| `search` | The search between a pair's snapped ends: `mnavQuery_CheckReachable`, which makes no path; Detour's `findPath`, which also walks back its corridor. |
+| `straight` | The straight path along the pair's corridor, from its snapped ends: `mnavQuery_FindCorridorCorners`, Detour's `findStraightPath`. |
+| `raycast` | A ray from the pair's snapped first end toward its second point: `mnavQuery_Raycast`, Detour's `raycast`, each listing the polygons it crosses. |
 | `nodes` | The nodes one search makes, averaged over the pairs: Maul Nav's query context's count, Detour's node pool's. |
-| `bytes` | The navmesh's bytes: Maul Nav's tiles in all, Detour's navmesh data. |
+| `bytes` | The navmesh's bytes: Maul Nav's tiles in all, Detour's tile data in all. |
 
-`ratio` is Maul Nav's over Detour's, so below 1 is cheaper. `bake` and `path` appear twice, once in user-space instructions retired (`M ins`, `k ins`) and once in time (`ms`, `us`). The instruction count barely moves with the machine's load, so it is the one to compare runs by; the time shows the cache and memory too, and the header prints the load average it was taken under. Where `perf_event_open` is not available (macOS, Windows, or a sandbox that refuses it), the header says so and only times are printed. A pull request that claims a speedup gives both counts from the same build before and after.
+`ratio` is Maul Nav's over Detour's, so below 1 is cheaper. Each measure but `nodes` and `bytes` appears twice, once in user-space instructions retired (`M ins`, `k ins`) and once in time (`ms`, `us`). The instruction count barely moves with the machine's load, so it is the one to compare runs by; the time shows the cache and memory too, and the header prints the load average it was taken under. Where `perf_event_open` is not available (macOS, Windows, or a sandbox that refuses it), the header says so and only times are printed. A pull request that claims a speedup gives both counts from the same build before and after.
 
 ## Benchmarks
 
