@@ -38,15 +38,15 @@ static int32_t PullCosted(mnavQuery* query, mnavPos3 start, const mnavPos3 (*end
                           int32_t count, mnavPos3 end, float startCost, const float* costs)
 {
     int32_t n = 0;
-    query->portals[n++] = (mnavPortal){start, start, -1, startCost, 0.0};
+    query->portals[n++] = (mnavPortal){start, start, -1, startCost};
     for (int32_t k = 0; k < count; ++k)
     {
         float cost = costs != nullptr ? costs[k] : 0.0f;
-        query->portals[n++] = (mnavPortal){ends[k][0], ends[k][1], -1, cost, 0.0};
+        query->portals[n++] = (mnavPortal){ends[k][0], ends[k][1], -1, cost};
     }
-    query->portals[n++] = (mnavPortal){end, end, -1, 0.0f, 0.0};
+    query->portals[n++] = (mnavPortal){end, end, -1, 0.0f};
     int32_t links = 0;
-    return mnavPullPortals(query, nullptr, n, &links);
+    return mnavPullPortals(query, nullptr, n, costs != nullptr, &links);
 }
 
 static int32_t PullThrough(mnavQuery* query, mnavPos3 start, const mnavPos3 (*ends)[2],

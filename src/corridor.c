@@ -159,9 +159,8 @@ MNAV_NODISCARD static bool SidePortal(const mnavTile* tile, mnavPolygonId p, int
         double au = alongZ ? va->z : va->x;
         double bu = alongZ ? vb->z : vb->x;
         bool rising = bu > au;
-        *out =
-            (mnavPortal){AlongSide(a, b, au, bu, rising ? link->low : link->high),
-                         AlongSide(a, b, au, bu, rising ? link->high : link->low), -1, 0.0f, 0.0};
+        *out = (mnavPortal){AlongSide(a, b, au, bu, rising ? link->low : link->high),
+                            AlongSide(a, b, au, bu, rising ? link->high : link->low), -1, 0.0f};
         return true;
     }
     return false;
@@ -185,7 +184,7 @@ MNAV_NODISCARD static bool EdgePortal(const mnavNavmesh* navmesh, mnavPolygonId 
         mnavPos3 b = mnavVertexWorld(&f, vb);
         if (p.slot == q.slot && polygon->neighbors[j] == q.polygon)
         {
-            *out = (mnavPortal){a, b, -1, 0.0f, 0.0};
+            *out = (mnavPortal){a, b, -1, 0.0f};
             return true;
         }
         if (polygon->sides[j] != 0 && SidePortal(tile, p, j, q, va, vb, a, b, out))
@@ -214,8 +213,8 @@ MNAV_NODISCARD static bool LinkPortals(const mnavNavmesh* navmesh, const mnavQue
             mnavPos3 takeoff = attachment.reverse ? state->end : state->start;
             mnavPos3 land = attachment.reverse ? state->start : state->end;
             out[0] = (mnavPortal){takeoff, takeoff,
-                                  attachment.link * 2 + (attachment.reverse ? 1 : 0), 0.0f, 0.0};
-            out[1] = (mnavPortal){land, land, -1, 0.0f, 0.0};
+                                  attachment.link * 2 + (attachment.reverse ? 1 : 0), 0.0f};
+            out[1] = (mnavPortal){land, land, -1, 0.0f};
             return true;
         }
     }
@@ -349,23 +348,25 @@ static MNAV_NOINLINE mnavResult CorridorCornersWork(mnavQuery* query, const mnav
     // A portal per join, two per off-mesh link, and the two points: at
     // most twice the node limit and one, the context's room.
     int32_t count = 0;
-    query->portals[count++] =
-        (mnavPortal){corridor->position, corridor->position, -1,
-                     mnavPortalCost(navmesh, weigh, corridor->polygons[0]), 0.0};
+    float seen = mnavPortalCost(navmesh, weigh, corridor->polygons[0]);
+    bool varied = false;
+    query->portals[count++] = (mnavPortal){corridor->position, corridor->position, -1, seen};
     for (int32_t i = 1; i < corridor->polygonCount; ++i)
     {
         int32_t joined = Join(navmesh, all, corridor->polygons[i - 1], corridor->polygons[i],
                               &query->portals[count]);
         float cost = mnavPortalCost(navmesh, weigh, corridor->polygons[i]);
+        varied = varied || cost != seen;
+        seen = cost;
         for (int32_t k = 0; k < joined; ++k)
         {
             query->portals[count + k].cost = cost;
         }
         count += joined;
     }
-    query->portals[count++] = (mnavPortal){corridor->target, corridor->target, -1, 0.0f, 0.0};
+    query->portals[count++] = (mnavPortal){corridor->target, corridor->target, -1, 0.0f};
     int32_t links = 0;
-    int32_t points = mnavPullPortals(query, navmesh, count, &links);
+    int32_t points = mnavPullPortals(query, navmesh, count, varied, &links);
     *cornersOut = (mnavCorners){query->points, points, query->links, links};
     return mnav_success;
 }
