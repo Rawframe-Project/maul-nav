@@ -372,6 +372,34 @@ static void TestFiltersAreChecked(void)
     CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
               mnav_success,
           "the ends of the range");
+    // Several wrong: the first read decides, the costs before the entering
+    // costs, each area's in order.
+    filter.costs[9] = NAN;
+    filter.costs[20] = 0.0f;
+    filter.enterCosts[2] = -1.0f;
+    CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
+              mnav_errorInvalid,
+          "a NaN cost before a cost out of range and a negative entering cost");
+    filter.costs[9] = 0.0f;
+    filter.costs[20] = NAN;
+    CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
+              mnav_errorLimit,
+          "a cost out of range before a NaN cost");
+    filter.costs[9] = 1.0f;
+    filter.costs[20] = 1.0f;
+    filter.enterCosts[2] = MNAV_MAX_ENTER_COST * 2.0f;
+    filter.enterCosts[30] = NAN;
+    CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
+              mnav_errorLimit,
+          "an entering cost out of range before a NaN one");
+    filter.enterCosts[2] = 0.0f;
+    CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
+              mnav_errorInvalid,
+          "a NaN entering cost alone");
+    filter.enterCosts[30] = MNAV_MAX_ENTER_COST;
+    CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
+              mnav_success,
+          "an entering cost at its bound");
     filter = (mnavQueryFilter){0};
     CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
                   mnav_errorInvalid &&
