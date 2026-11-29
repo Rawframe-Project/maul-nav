@@ -29,6 +29,22 @@ static const mnavQueryFilter s_default = {MNAV_QUERY_FILTER_COOKIE,
 
 static_assert(sizeof(s_default.costs) == 64 * sizeof(float), "the default lists 64 costs");
 
+// Whether every cost and entering cost lies within its bounds: one pass
+// with no branch per area, which a NaN fails, as it fails every ordered
+// comparison.
+MNAV_NODISCARD static bool AllWithin(const mnavQueryFilter* filter)
+{
+    int within = 1;
+    for (int32_t a = 0; a < MNAV_AREA_TYPES; ++a)
+    {
+        float cost = filter->costs[a];
+        float enter = filter->enterCosts[a];
+        within &= (cost >= MNAV_MIN_AREA_COST) & (cost <= MNAV_MAX_AREA_COST) & (enter >= 0.0f) &
+                  (enter <= MNAV_MAX_ENTER_COST);
+    }
+    return within != 0;
+}
+
 mnavResult mnavCheckFilter(const mnavQueryFilter* filter, const mnavQueryFilter** usable)
 {
     if (filter == nullptr)
@@ -40,6 +56,12 @@ mnavResult mnavCheckFilter(const mnavQueryFilter* filter, const mnavQueryFilter*
     {
         return mnav_errorInvalid;
     }
+    if (AllWithin(filter))
+    {
+        *usable = filter;
+        return mnav_success;
+    }
+    // Something is wrong: which status, in the order the costs are read.
     for (int32_t a = 0; a < MNAV_AREA_TYPES; ++a)
     {
         float cost = filter->costs[a];
@@ -70,15 +92,17 @@ mnavResult mnavCheckFilter(const mnavQueryFilter* filter, const mnavQueryFilter*
 
 double mnavCheapest(const mnavQueryFilter* filter)
 {
-    double cheapest = (double)INFINITY;
+    // In binary32, as the costs are, with no branch per area: the least is
+    // the same value either way.
+    float cheapest = INFINITY;
     for (int32_t a = 1; a < MNAV_AREA_TYPES; ++a)
     {
-        double cost = (double)filter->costs[a];
-        cheapest = mnavIncludes(filter, (mnavAreaType)a) && cost < cheapest ? cost : cheapest;
+        float cost = ((filter->areas >> a) & 1u) != 0 ? filter->costs[a] : INFINITY;
+        cheapest = cost < cheapest ? cost : cheapest;
     }
     // With nothing included only the start polygon is usable and the
     // heuristic never matters; 1 keeps it finite.
-    return cheapest < (double)INFINITY ? cheapest : 1.0;
+    return cheapest < INFINITY ? (double)cheapest : 1.0;
 }
 
 bool mnavEntersDear(const mnavQueryFilter* filter)
