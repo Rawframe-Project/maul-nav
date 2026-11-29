@@ -28,6 +28,7 @@ struct DiffMaul
 {
     mnavNavmesh* navmesh;
     mnavQuery* query;
+    mnavQueryFilter filter;
 };
 
 static int32_t TileOf(float v)
@@ -35,9 +36,10 @@ static int32_t TileOf(float v)
     return (int32_t)floorf(v / 32.0f);
 }
 
-// Bakes every tile of the scene's bounds and, with a navmesh, stages it;
-// bytes, which may be NULL, receives the tiles' bytes in all.
-static bool Load(mnavNavmesh* navmesh, const DiffScene* scene, int64_t* bytes)
+// Bakes every tile of the scene's bounds, the ground within area, which
+// may be NULL, of area type 2, and, with a navmesh, stages it; bytes,
+// which may be NULL, receives the tiles' bytes in all.
+static bool Load(mnavNavmesh* navmesh, const DiffScene* scene, const DiffArea* area, int64_t* bytes)
 {
     float lo[2] = {1e30f, 1e30f};
     float hi[2] = {-1e30f, -1e30f};
@@ -59,6 +61,14 @@ static bool Load(mnavNavmesh* navmesh, const DiffScene* scene, int64_t* bytes)
     const mnavTriangleMesh mesh = {(const mnavVec3*)scene->vertices, scene->vertexCount,
                                    scene->indices, scene->triangleCount, nullptr};
     static uint8_t tile[TILE_ROOM];
+    const mnavVec2 ring[4] = {
+        {area != nullptr ? area->x0 : 0.0f, area != nullptr ? area->z0 : 0.0f},
+        {area != nullptr ? area->x1 : 0.0f, area != nullptr ? area->z0 : 0.0f},
+        {area != nullptr ? area->x1 : 0.0f, area != nullptr ? area->z1 : 0.0f},
+        {area != nullptr ? area->x0 : 0.0f, area != nullptr ? area->z1 : 0.0f}};
+    const mnavBakeVolume volume = {ring, 4, -1000.0f, 1000.0f, mnav_volumeArea, 2};
+    const mnavBakeVolume* volumes = area != nullptr ? &volume : nullptr;
+    const mnavBakeInput input = {&mesh, 1, nullptr, 0, volumes, area != nullptr ? 1 : 0, nullptr};
     bool good = true;
     int64_t total = 0;
     for (int32_t z = TileOf(lo[1]); z <= TileOf(hi[1]) && good; ++z)
@@ -66,9 +76,7 @@ static bool Load(mnavNavmesh* navmesh, const DiffScene* scene, int64_t* bytes)
         for (int32_t x = TileOf(lo[0]); x <= TileOf(hi[0]) && good; ++x)
         {
             size_t size = 0;
-            good = mnavBaker_BakeTile(baker,
-                                      &(mnavBakeInput){&mesh, 1, nullptr, 0, nullptr, 0, nullptr},
-                                      x, z, nullptr) == mnav_success &&
+            good = mnavBaker_BakeTile(baker, &input, x, z, nullptr) == mnav_success &&
                    mnavBaker_CopyTile(baker, tile, TILE_ROOM, &size) == mnav_success &&
                    (navmesh == nullptr ||
                     mnavNavmesh_StageTile(navmesh, tile, size).result == mnav_success);
@@ -86,10 +94,15 @@ static bool Load(mnavNavmesh* navmesh, const DiffScene* scene, int64_t* bytes)
 int64_t DiffMaulBake(const DiffScene* scene)
 {
     int64_t bytes = 0;
-    return Load(nullptr, scene, &bytes) ? bytes : -1;
+    return Load(nullptr, scene, nullptr, &bytes) ? bytes : -1;
 }
 
 DiffMaul* DiffMaulBuild(const DiffScene* scene)
+{
+    return DiffMaulBuildAreas(scene, nullptr);
+}
+
+DiffMaul* DiffMaulBuildAreas(const DiffScene* scene, const DiffArea* area)
 {
     DiffMaul* maul = calloc(1, sizeof(DiffMaul));
     mnavBakeDef def = mnavDefaultBakeDef();
@@ -97,12 +110,23 @@ DiffMaul* DiffMaulBuild(const DiffScene* scene)
     mnavNavmeshDef meshDef = NavmeshDefFor(&def);
     if (maul == nullptr || mnavCreateNavmesh(&meshDef, &maul->navmesh).result != mnav_success ||
         mnavCreateQuery(&queryDef, &maul->query) != mnav_success ||
-        !Load(maul->navmesh, scene, nullptr))
+        !Load(maul->navmesh, scene, area, nullptr))
     {
         DiffMaulDestroy(maul);
         return nullptr;
     }
+    maul->filter = mnavDefaultQueryFilter();
     return maul;
+}
+
+void DiffMaulSetArea2(DiffMaul* maul, float cost, bool excluded)
+{
+    maul->filter = mnavDefaultQueryFilter();
+    maul->filter.costs[2] = cost;
+    if (excluded)
+    {
+        maul->filter.areas &= ~((uint64_t)1 << 2);
+    }
 }
 
 void DiffMaulDestroy(DiffMaul* maul)
@@ -131,8 +155,8 @@ bool DiffMaulPoint(DiffMaul* maul, uint64_t seed, float out[3])
 static bool Nearest(const DiffMaul* maul, const float at[3], mnavNearest* n)
 {
     mnavPos3 p = {at[0], at[1], at[2]};
-    return mnavNavmesh_FindNearest(maul->navmesh, p, (mnavVec3){0.5f, 2.0f, 0.5f}, nullptr, n) ==
-               mnav_success &&
+    return mnavNavmesh_FindNearest(maul->navmesh, p, (mnavVec3){0.5f, 2.0f, 0.5f}, &maul->filter,
+                                   n) == mnav_success &&
            n->polygon.slot != 0;
 }
 
@@ -147,7 +171,7 @@ int32_t DiffMaulPath(DiffMaul* maul, const float a[3], const float b[3], double*
     }
     mnavPath path;
     mnavResult result = mnavQuery_FindPath(maul->query, maul->navmesh, s.polygon, s.point,
-                                           e.polygon, e.point, nullptr, &path);
+                                           e.polygon, e.point, &maul->filter, &path);
     if (nodes != nullptr)
     {
         *nodes = maul->query->nodeCount;

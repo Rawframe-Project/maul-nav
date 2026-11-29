@@ -109,6 +109,13 @@ constexpr double kReachFloor = 0.97;
 constexpr double kLengthFloor = 0.90;
 constexpr double kNotLongerFloor = 0.95;
 constexpr double kSumBound = 0.02;
+// With the strip at 4 per meter, the paths are compared by what they
+// cost, and the lengths' floor is this lower: Detour prices a way through
+// portal midpoints, and in the strip each meter it misjudges costs four,
+// so its path is the cheapest less often than its path is the shortest.
+// Maul Nav's paths' summed costs stay within kSumBound above Detour's,
+// with no bound below.
+constexpr double kCostLengthFloor = 0.75;
 // The corners a printed path shows at most.
 constexpr int kCorners = 64;
 
@@ -116,6 +123,8 @@ struct Detour
 {
     dtNavMesh* mesh = nullptr;
     dtNavMeshQuery* query = nullptr;
+    // The filter the paths, and the points they snap, use.
+    dtQueryFilter filter;
     ~Detour()
     {
         dtFreeNavMeshQuery(query);
@@ -128,8 +137,11 @@ struct Detour
 // degrees; edges to 12 m and 0.3 m off; regions of 2 square meters;
 // detail samples every 1.5 m within 0.125 m.
 // Recast's bake of a scene into Detour's navmesh data, which the caller
-// frees with dtFree.
-bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut)
+// frees with dtFree; the ground within area, when it is given, of area
+// type 2 and flag 2, as Recast's sample marks its convex volumes, after
+// the erosion.
+bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut,
+          const DiffArea* area = nullptr)
 {
     rcConfig cfg{};
     cfg.cs = 0.25f;
@@ -168,8 +180,14 @@ bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut)
     }
     good = good &&
            rcBuildCompactHeightfield(&ctx, cfg.walkableHeight, cfg.walkableClimb, *hf, *chf) &&
-           rcErodeWalkableArea(&ctx, cfg.walkableRadius, *chf) &&
-           rcBuildLayerRegions(&ctx, *chf, 0, cfg.minRegionArea) &&
+           rcErodeWalkableArea(&ctx, cfg.walkableRadius, *chf);
+    if (good && area != nullptr)
+    {
+        const float ring[12] = {area->x0, 0.0f, area->z0, area->x1, 0.0f, area->z0,
+                                area->x1, 0.0f, area->z1, area->x0, 0.0f, area->z1};
+        rcMarkConvexPolyArea(&ctx, ring, 4, -1000.0f, 1000.0f, 2, *chf);
+    }
+    good = good && rcBuildLayerRegions(&ctx, *chf, 0, cfg.minRegionArea) &&
            rcBuildContours(&ctx, *chf, cfg.maxSimplificationError, cfg.maxEdgeLen, *cset) &&
            rcBuildPolyMesh(&ctx, *cset, cfg.maxVertsPerPoly, *pmesh) &&
            rcBuildPolyMeshDetail(&ctx, *pmesh, *chf, cfg.detailSampleDist, cfg.detailSampleMaxError,
@@ -180,7 +198,7 @@ bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut)
     {
         for (int i = 0; i < pmesh->npolys; ++i)
         {
-            pmesh->flags[i] = 1;
+            pmesh->flags[i] = pmesh->areas[i] == 2 ? 2 : 1;
         }
         dtNavMeshCreateParams params{};
         params.verts = pmesh->verts;
@@ -216,11 +234,11 @@ bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut)
 }
 
 // Recast's bake of a scene, loaded into Detour.
-bool Build(const DiffScene& scene, Detour& out)
+bool Build(const DiffScene& scene, Detour& out, const DiffArea* area = nullptr)
 {
     unsigned char* data = nullptr;
     int size = 0;
-    if (!Bake(scene, &data, &size))
+    if (!Bake(scene, &data, &size, area))
     {
         return false;
     }
@@ -239,7 +257,7 @@ bool Build(const DiffScene& scene, Detour& out)
 int DetourPath(const Detour& d, const float a[3], const float b[3], double* length, int* nodes,
                DiffRoute* route = nullptr)
 {
-    dtQueryFilter filter;
+    const dtQueryFilter& filter = d.filter;
     const float extents[3] = {0.5f, 2.0f, 0.5f};
     dtPolyRef start = 0;
     dtPolyRef end = 0;
@@ -891,11 +909,14 @@ int DetourNearest(const Detour& d, const float at[3], const float half[3], float
 // Maul Nav's navmesh moved by up to 1.5 m across and from 0.5 m down to
 // 1.5 m up, found by both libraries within kNearHalf round it. Over a
 // polygon in both, the two points stand straight under the query point.
-// Each library's detail surface lies within 0.125 m of the cells it
+// Each library's detail surface lies within 0.125 m of the heights it
 // samples (Recast's detailSampleMaxError, Maul Nav's detailMaxError), and
-// a cell's top up to a cell height, 0.125 m, above the geometry, so the
-// two surfaces may stand kNearBand apart: on the bowl, whose curve and
-// 0.08 m bumps lie between samples, Detour's surface stands 0.18 m above
+// those are cell tops: the highest the geometry reaches within a cell's
+// column, rounded up to a cell height, 0.125 m, so a top stands above the
+// geometry under a point by that and by as much as the ground rises
+// across the cell, more on a slope or a bump. So the two surfaces may
+// stand kNearBand apart: on the bowl, whose curve and 0.08 m bumps lie
+// between samples, Detour's surface stands 0.18 m above
 // the triangles on average and up to 0.32 m, Maul Nav's 0.07 m and up to
 // 0.19 m. Off every polygon, each is the nearest point of a wall, so they
 // may stand kWallBand apart, as the walls do. The two also read the box
@@ -1243,6 +1264,138 @@ constexpr PathAllowed kPathAllowed[] = {
     {"building", 47, false, 29.5382, 33.3984},
     {"building", 51, false, 14.2831, 15.3751},
     {"building", 56, false, 27.2584, 32.8044},
+    // With area 2 left out, the same as above: Maul Nav's path is the
+    // shortest the navmesh holds, as mnavQuery_FindShortestPath gives it.
+    {"world+without", 30, false, 30.8228, 32.6879},
+    {"world+without", 64, false, 64.9158, 70.8311},
+    {"world+without", 83, false, 71.0645, 76.3748},
+    {"world+without", 142, false, 25.2546, 28.2574},
+    {"world+without", 183, false, 63.4587, 71.5868},
+    {"world+without", 192, false, 58.0063, 64.8751},
+    {"building+without", 48, false, 39.3062, 42.5333},
+    {"building+without", 125, false, 33.6601, 37.2887},
+    {"building+without", 137, false, 34.8682, 42.211},
+    {"building+without", 144, false, 34.0416, 38.4548},
+    {"building+without", 191, false, 14.2402, 16.7101},
+    {"bowl+without", 154, false, 146.5795, 162.3052},
+    {"bowl+without", 163, false, 96.4388, 129.1498},
+    {"bowl+without", 183, false, 137.8386, 159.0033},
+    {"bowl+without", 191, false, 97.6362, 122.3773},
+    // Maul Nav's path is longer than the shortest, 61.3062 m against
+    // 58.6506 m, as a search that prices a way through points chosen
+    // toward the end may be, and shorter than Detour's.
+    {"world+without", 4, false, 61.3062, 69.0138},
+    // With area 2 at 4 per meter, the lengths are what the paths cost.
+    // Maul Nav's path costs less: Detour prices a way through portal
+    // midpoints, and in the strip each meter it misjudges costs four.
+    {"world+costs", 4, false, 61.3062, 69.0138},
+    {"world+costs", 9, false, 54.2875, 119.7944},
+    {"world+costs", 14, false, 27.1943, 47.1202},
+    {"world+costs", 19, false, 84.0215, 129.1839},
+    {"world+costs", 23, false, 62.7038, 80.0463},
+    {"world+costs", 30, false, 30.8228, 32.6879},
+    {"world+costs", 32, false, 22.5319, 57.6612},
+    {"world+costs", 43, false, 42.7697, 70.7329},
+    {"world+costs", 52, false, 40.2084, 53.7046},
+    {"world+costs", 64, false, 64.9158, 70.8311},
+    {"world+costs", 81, false, 11.0998, 52.1762},
+    {"world+costs", 83, false, 71.0645, 76.3748},
+    {"world+costs", 87, false, 58.0274, 101.9849},
+    {"world+costs", 106, false, 34.2065, 150.6848},
+    {"world+costs", 108, false, 84.3202, 157.501},
+    {"world+costs", 133, false, 33.3411, 59.8144},
+    {"world+costs", 141, false, 91.7757, 147.0619},
+    {"world+costs", 142, false, 25.2546, 28.2574},
+    {"world+costs", 146, false, 67.839, 176.4523},
+    {"world+costs", 151, false, 56.8462, 117.9208},
+    {"world+costs", 152, false, 27.7745, 35.3616},
+    {"world+costs", 162, false, 64.8274, 79.0799},
+    {"world+costs", 165, false, 58.0608, 98.4885},
+    {"world+costs", 174, false, 43.0377, 48.7432},
+    {"world+costs", 176, false, 44.7469, 65.0913},
+    {"world+costs", 178, false, 35.0407, 59.2195},
+    {"world+costs", 180, false, 28.0074, 35.9746},
+    {"world+costs", 181, false, 43.2295, 73.752},
+    {"world+costs", 183, false, 63.4587, 71.5868},
+    {"world+costs", 186, false, 13.0394, 25.2768},
+    {"world+costs", 192, false, 58.0063, 64.8751},
+    {"building+costs", 2, false, 23.6011, 28.9157},
+    {"building+costs", 6, false, 36.3754, 40.5402},
+    {"building+costs", 7, false, 34.3192, 37.2635},
+    {"building+costs", 16, false, 22.6467, 25.2146},
+    {"building+costs", 48, false, 39.3062, 42.5333},
+    {"building+costs", 76, false, 34.409, 36.2273},
+    {"building+costs", 78, false, 20.8311, 22.7146},
+    {"building+costs", 87, false, 27.3671, 31.1319},
+    {"building+costs", 102, false, 28.4309, 42.609},
+    {"building+costs", 104, false, 21.0388, 33.1265},
+    {"building+costs", 123, false, 15.323, 16.2311},
+    {"building+costs", 125, false, 33.6871, 37.289},
+    {"building+costs", 134, false, 22.5298, 29.809},
+    {"building+costs", 135, false, 34.7428, 51.959},
+    {"building+costs", 143, false, 15.0698, 34.0469},
+    {"building+costs", 144, false, 34.0416, 38.4548},
+    {"building+costs", 162, false, 15.7511, 19.0384},
+    {"building+costs", 165, false, 28.3771, 32.3404},
+    {"building+costs", 172, false, 26.3367, 47.3965},
+    {"building+costs", 174, false, 24.7863, 51.9751},
+    {"building+costs", 178, false, 33.4968, 56.5844},
+    {"building+costs", 185, false, 16.4517, 17.8931},
+    {"building+costs", 191, false, 14.2402, 16.7101},
+    {"bowl+costs", 3, false, 92.8701, 145.0741},
+    {"bowl+costs", 4, false, 128.5933, 165.0721},
+    {"bowl+costs", 5, false, 96.7909, 102.0403},
+    {"bowl+costs", 16, false, 118.4628, 140.0463},
+    {"bowl+costs", 17, false, 131.8596, 149.645},
+    {"bowl+costs", 27, false, 106.3489, 124.3214},
+    {"bowl+costs", 33, false, 149.1066, 186.8926},
+    {"bowl+costs", 50, false, 150.7012, 180.4475},
+    {"bowl+costs", 54, false, 78.9799, 172.449},
+    {"bowl+costs", 56, false, 76.538, 93.4819},
+    {"bowl+costs", 58, false, 121.4751, 291.3326},
+    {"bowl+costs", 67, false, 144.5003, 186.296},
+    {"bowl+costs", 71, false, 73.1521, 109.0506},
+    {"bowl+costs", 80, false, 127.4066, 136.939},
+    {"bowl+costs", 84, false, 112.0783, 185.1871},
+    {"bowl+costs", 102, false, 51.0049, 56.293},
+    {"bowl+costs", 103, false, 38.5953, 54.8428},
+    {"bowl+costs", 105, false, 115.4423, 161.0055},
+    {"bowl+costs", 109, false, 114.0474, 154.6133},
+    {"bowl+costs", 110, false, 108.2214, 149.6699},
+    {"bowl+costs", 112, false, 63.2, 92.942},
+    {"bowl+costs", 115, false, 62.6771, 79.8614},
+    {"bowl+costs", 131, false, 63.7318, 106.8469},
+    {"bowl+costs", 135, false, 46.4284, 49.0854},
+    {"bowl+costs", 138, false, 104.0649, 152.0335},
+    {"bowl+costs", 148, false, 96.8241, 114.6013},
+    {"bowl+costs", 152, false, 162.3662, 185.353},
+    {"bowl+costs", 154, false, 146.5795, 162.3052},
+    {"bowl+costs", 157, false, 99.2729, 134.2209},
+    {"bowl+costs", 159, false, 120.9195, 166.2626},
+    {"bowl+costs", 162, false, 78.3991, 126.0252},
+    {"bowl+costs", 163, false, 96.4388, 114.8359},
+    {"bowl+costs", 166, false, 113.3891, 141.8344},
+    {"bowl+costs", 168, false, 66.6995, 96.0119},
+    {"bowl+costs", 177, false, 65.5812, 70.2152},
+    {"bowl+costs", 183, false, 137.8386, 168.7481},
+    {"bowl+costs", 184, false, 115.9351, 154.6774},
+    {"bowl+costs", 185, false, 154.4689, 208.9755},
+    {"bowl+costs", 190, false, 96.1149, 115.537},
+    {"bowl+costs", 191, false, 97.6362, 135.6939},
+    {"bowl+costs", 193, false, 132.4292, 156.8637},
+    {"bowl+costs", 195, false, 101.0258, 136.482},
+    // Maul Nav's path costs more. Its search found a cheaper way than
+    // Detour's path, leaving the strip at once and walking round it, but
+    // the straight path, the corridor pulled tight, crosses the strip's
+    // polygon it starts or ends in on the slant: neither library's straight
+    // path weighs areas. The ways searched cost 15.0118, 98.1538, 133.153
+    // and 88.074; on bowl 68 the way straight across costs at least 88.16
+    // as Maul Nav prices it, since its area reaches past the inset strip
+    // the measure uses.
+    {"building+costs", 115, true, 17.8736, 16.8224},
+    {"bowl+costs", 40, true, 134.7317, 127.9913},
+    {"bowl+costs", 42, true, 167.5445, 135.0434},
+    {"bowl+costs", 68, true, 140.1114, 87.3059},
 };
 constexpr int kPathAllowedCount = static_cast<int>(sizeof(kPathAllowed) / sizeof(kPathAllowed[0]));
 
@@ -1274,11 +1427,53 @@ void SayCorners(const char* scene, int i, const char* who, const DiffRoute& rout
     Say("%s\n", route.cornerCount > route.capacity ? " and more" : "");
 }
 
+// What a straight path costs when the ground within strip costs cost per
+// meter and the rest 1: its corners' segments walked in steps of at most
+// 0.05 m, each step at the cost of the place at its middle. The same
+// measure for both libraries' paths, from the scene's own strip rather
+// than either navmesh's areas. Both bakes mark the cells whose middles
+// lie within the strip, so an area's edge lies up to half a cell inside
+// it, and a path that runs along that edge, outside the area, runs
+// within the strip: the strip is measured kStripInset smaller on each
+// side. A path with more corners than the route keeps costs -1.
+constexpr double kStripInset = 0.125 + 0.01;
+
+double RouteCost(const DiffRoute& route, const DiffArea& strip, double cost)
+{
+    if (route.cornerCount > route.capacity)
+    {
+        return -1.0;
+    }
+    double sum = 0.0;
+    for (int i = 0; i + 1 < route.cornerCount; ++i)
+    {
+        const float* p = &route.corners[i * 3];
+        const float* q = &route.corners[(i + 1) * 3];
+        double dx = static_cast<double>(q[0]) - p[0];
+        double dy = static_cast<double>(q[1]) - p[1];
+        double dz = static_cast<double>(q[2]) - p[2];
+        double length = std::sqrt(dx * dx + dy * dy + dz * dz);
+        int steps = static_cast<int>(std::ceil(length / 0.05));
+        for (int k = 0; k < steps; ++k)
+        {
+            double f = (k + 0.5) / steps;
+            double x = p[0] + f * dx;
+            double z = p[2] + f * dz;
+            bool in = x > strip.x0 + kStripInset && x < strip.x1 - kStripInset &&
+                      z > strip.z0 + kStripInset && z < strip.z1 - kStripInset;
+            sum += length / steps * (in ? cost : 1.0);
+        }
+    }
+    return sum;
+}
+
 // Every pair both reach whose lengths lie apart is printed, with both
 // paths' corners, as longer when Maul Nav's is the longer one and shorter
 // otherwise, and passes only as kPathAllowed lists it; a listed pair whose
-// lengths no longer lie apart fails, as with the rays.
-void Compare(const char* scene, DiffMaul* maul, const Detour& d, Tally& t)
+// lengths no longer lie apart fails, as with the rays. Given a strip, the
+// paths are compared by what they cost instead.
+void Compare(const char* scene, DiffMaul* maul, const Detour& d, Tally& t,
+             const DiffArea* strip = nullptr, double cost = 1.0)
 {
     bool seen[kPathAllowedCount] = {};
     for (int i = 0; i < kPairs; ++i)
@@ -1298,6 +1493,17 @@ void Compare(const char* scene, DiffMaul* maul, const Detour& d, Tally& t)
         DiffRoute dr = {dc, kCorners, 0, 0};
         int m = DiffMaulPath(maul, a, b, &ml, nullptr, &mr);
         int r = DetourPath(d, a, b, &dl, nullptr, &dr);
+        // Under a strip's cost, the paths are compared by what they cost.
+        if (strip != nullptr && m == 1 && r == 1)
+        {
+            double mc2 = RouteCost(mr, *strip, cost);
+            double dc2 = RouteCost(dr, *strip, cost);
+            if (mc2 >= 0.0 && dc2 >= 0.0)
+            {
+                ml = mc2;
+                dl = dc2;
+            }
+        }
         if (m < 0 || r < 0)
         {
             t.unsnapped += 1;
@@ -1575,6 +1781,63 @@ int main()
     }
     Say(pass ? "agreement within the floors, lengths apart as listed\n"
              : "agreement below a floor, or lengths apart not as listed\n");
+    // The same pairs over each scene baked again with a strip of area 2
+    // across its middle, short of its far side: with area 2 at 4 per
+    // meter, the paths compared by what they cost, and left out, so that
+    // the ways round it are compared.
+    bool costs = true;
+    Say("\n%-16s %6s %6s %8s %6s %8s %9s %8s %6s %6s\n", "scene", "pairs", "fringe", "reach",
+        "both", "length", "notlonger", "sums", "apart", "listed");
+    for (int32_t i = 0; i < DiffSceneCount(); ++i)
+    {
+        DiffScene scene = DiffGetScene(i);
+        float lo[3];
+        float hi[3];
+        rcCalcBounds(scene.vertices, scene.vertexCount, lo, hi);
+        const DiffArea strip = {lo[0] + 0.40f * (hi[0] - lo[0]), lo[2] + 0.05f * (hi[2] - lo[2]),
+                                lo[0] + 0.55f * (hi[0] - lo[0]), lo[2] + 0.75f * (hi[2] - lo[2])};
+        for (int excluded = 0; excluded < 2; ++excluded)
+        {
+            char label[32];
+            std::snprintf(label, sizeof(label), "%s+%s", scene.name,
+                          excluded != 0 ? "without" : "costs");
+            scene = DiffGetScene(i);
+            Detour d;
+            DiffMaul* maul = DiffMaulBuildAreas(&scene, &strip);
+            if (maul == nullptr || !Build(scene, d, &strip))
+            {
+                Say("%s: a build failed\n", label);
+                DiffMaulDestroy(maul);
+                costs = false;
+                continue;
+            }
+            DiffMaulSetArea2(maul, 4.0f, excluded != 0);
+            d.filter.setAreaCost(2, 4.0f);
+            d.filter.setIncludeFlags(excluded != 0 ? 1 : 0xffff);
+            Tally t;
+            Compare(label, maul, d, t, excluded != 0 ? nullptr : &strip, 4.0);
+            DiffMaulDestroy(maul);
+            double reach = t.snapped > 0 ? static_cast<double>(t.reachAgree) / t.snapped : 0.0;
+            double both = t.bothReached > 0 ? static_cast<double>(t.bothReached) : 1.0;
+            double length = t.lengthAgree / both;
+            double notLonger = t.notLonger / both;
+            double sums = t.detourSum > 0.0 ? t.maulSum / t.detourSum - 1.0 : 0.0;
+            Say("%-16s %6d %6d %7.1f%% %6d %7.1f%% %8.1f%% %+7.2f%% %6d %6d\n", label, t.snapped,
+                t.unsnapped, 100.0 * reach, t.bothReached, 100.0 * length, 100.0 * notLonger,
+                100.0 * sums, t.apart, t.listed);
+            bool costed = excluded == 0;
+            costs = costs && t.snapped >= kPairs * 3 / 4 && reach >= kReachFloor &&
+                    length >= (costed ? kCostLengthFloor : kLengthFloor) &&
+                    notLonger >= kNotLongerFloor &&
+                    (costed ? sums : std::fabs(sums)) <= kSumBound && t.listed == t.apart &&
+                    t.stale == 0;
+        }
+    }
+    Say(costs ? "with area costs and exclusion, agreement within the floors, lengths apart as "
+                "listed\n"
+              : "with area costs and exclusion, agreement below a floor, or lengths apart not as "
+                "listed\n");
+    pass = pass && costs;
     // Rays: each pair agrees, or is banded or grazed as kRayAllowed lists
     // it, and every ray that stopped crosses its own wall near its stop.
     bool rays = true;
