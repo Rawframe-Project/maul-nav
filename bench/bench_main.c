@@ -27,6 +27,8 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 
+#include "bench_clock.h"
+
 #include "maul-nav/avoidance.h"
 #include "maul-nav/bake.h"
 #include "maul-nav/base.h"
@@ -42,7 +44,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 enum
 {
@@ -95,13 +96,6 @@ static void Report(const char* name, double value, const char* unit)
     {
         printf("%-*s %12.1f %s\n", NAME_WIDTH, name, value, unit);
     }
-}
-
-static double Seconds(void)
-{
-    struct timespec now;
-    timespec_get(&now, TIME_UTC);
-    return (double)now.tv_sec + (double)now.tv_nsec * 1e-9;
 }
 
 static void Check(mnavResult status, const char* what)
@@ -228,7 +222,7 @@ static void Bake(void)
     {
         mnavBaker* baker = NULL;
         Check(mnavCreateBaker(&def, &baker).result, "baker");
-        double start = Seconds();
+        double start = BenchSeconds();
         bytes = 0;
         polygons = 0;
         for (int32_t t = 0; t < TILES * TILES; ++t)
@@ -249,7 +243,7 @@ static void Bake(void)
             bytes += s_sizes[t];
             polygons += report.polygonCount;
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
         mnavDestroyBaker(baker);
     }
@@ -271,18 +265,18 @@ static void Rebuild(void)
     Check(mnavCreateBaker(&def, &baker).result, "baker");
     Check(mnavCreateTileCache(&cacheDef, &cache), "cache");
     uint64_t empty = mnavTileCache_GetBytes(cache);
-    double start = Seconds();
+    double start = BenchSeconds();
     for (int32_t t = 0; t < TILES * TILES; ++t)
     {
         Check(mnavBaker_BakeTileCached(baker, cache, &input, t % TILES, t / TILES, NULL),
               "cached bake");
     }
-    double cached = (Seconds() - start) / (TILES * TILES);
+    double cached = (BenchSeconds() - start) / (TILES * TILES);
     uint64_t bytes = mnavTileCache_GetBytes(cache) - empty;
     double best = 1e30;
     for (int32_t run = 0; run < RUNS; ++run)
     {
-        start = Seconds();
+        start = BenchSeconds();
         for (int32_t t = 0; t < TILES * TILES; ++t)
         {
             float x = (float)(t % TILES) * 32.0f + 10.0f + (float)run;
@@ -292,7 +286,7 @@ static void Rebuild(void)
             Check(mnavBaker_RebuildTile(baker, cache, t % TILES, t / TILES, &crate, 1, NULL),
                   "rebuild");
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
     }
     printf("# rebuild: %d tiles cached in %llu bytes, %llu per tile; a cached bake %.0f us\n",
@@ -371,7 +365,7 @@ static void Stream(int32_t links)
             int32_t p = q % count;
             int32_t nx = path[p][0];
             int32_t nz = path[p][1];
-            double start = Seconds();
+            double start = BenchSeconds();
             for (int32_t t = 0; t < TILES * TILES; ++t)
             {
                 int32_t x = t % TILES;
@@ -390,7 +384,7 @@ static void Stream(int32_t links)
                 }
             }
             Check(mnavNavmesh_Commit(navmesh), "commit");
-            double took = Seconds() - start;
+            double took = BenchSeconds() - start;
             cx = nx;
             cz = nz;
             firstLap = q == count - 1 ? s_held - before : firstLap;
@@ -425,7 +419,7 @@ static void Sliced(mnavQuery* query, const mnavNavmesh* navmesh, mnavNearest (*e
     for (int32_t run = 0; run < RUNS; ++run)
     {
         slices = 0;
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int32_t i = 0; i < PATHS; ++i)
         {
             if (ends[i][0].polygon.slot == 0 || ends[i][1].polygon.slot == 0)
@@ -444,7 +438,7 @@ static void Sliced(mnavQuery* query, const mnavNavmesh* navmesh, mnavNearest (*e
             mnavPath path;
             Check(mnavQuery_FinishPath(query, navmesh, &path), "finish");
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
     }
     printf("# sliced paths: %d slices of 64 nodes for %d searches, %.1f us per path\n", slices,
@@ -493,7 +487,7 @@ static void Shortest(mnavQuery* query, const mnavNavmesh* navmesh, mnavNearest (
     for (int32_t run = 0; run < RUNS; ++run)
     {
         found = 0;
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int32_t i = 0; i < PATHS; ++i)
         {
             if (ends[i][0].polygon.slot == 0 || ends[i][1].polygon.slot == 0)
@@ -506,7 +500,7 @@ static void Shortest(mnavQuery* query, const mnavNavmesh* navmesh, mnavNearest (
                   "shortest path");
             found += path.end == mnav_pathFound ? 1 : 0;
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
     }
     printf("# shortest paths: %d of %d found, %.1f m on the ground to the A* paths' %.1f m, "
@@ -553,7 +547,7 @@ static void Paths(void)
     {
         found = 0;
         corners = 0;
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int32_t i = 0; i < PATHS; ++i)
         {
             if (ends[i][0].polygon.slot == 0 || ends[i][1].polygon.slot == 0)
@@ -567,7 +561,7 @@ static void Paths(void)
             found += path.end == mnav_pathFound ? 1 : 0;
             corners += path.pointCount;
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
     }
     printf("# paths: %d of %d found, %d points, %.1f us per path\n", found, PATHS, corners,
@@ -616,7 +610,7 @@ static void Doorway(void)
                 (mnavAgent){{x, y}, {0.0, 0.0}, {0.0, 0.0}, 0.3, 1.5, 1.0, (uint64_t)i, 0, 0};
             goals[i] = (mnavPos2){-x, y};
         }
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int32_t s = 0; s < STEPS; ++s)
         {
             for (int32_t i = 0; i < AGENTS; ++i)
@@ -638,7 +632,7 @@ static void Doorway(void)
                 agents[i].position.y += (double)velocities[i].y * 0.1;
             }
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
         arrived = 0;
         for (int32_t i = 0; i < AGENTS; ++i)
@@ -787,7 +781,7 @@ static int32_t RunCrowd(mnavQuery* query, const mnavNavmesh* navmesh, mnavAvoida
     int32_t arrived = 0;
     for (int32_t s = 0; s < CROWD_STEPS; ++s)
     {
-        double t0 = Seconds();
+        double t0 = BenchSeconds();
         arrived = 0;
         for (int32_t i = 0; i < CROWD; ++i)
         {
@@ -800,13 +794,13 @@ static int32_t RunCrowd(mnavQuery* query, const mnavNavmesh* navmesh, mnavAvoida
             s_crowdAgents[i].preferred =
                 (mnavVec2){(float)(steering.velocity.x), (float)(steering.velocity.z)};
         }
-        double t1 = Seconds();
+        double t1 = BenchSeconds();
         int32_t wallCount = walls ? CrowdWalls(query, navmesh) : 0;
-        double tw = Seconds();
+        double tw = BenchSeconds();
         Check(mnavAvoidance_Avoid(avoidance, s_crowdAgents, CROWD, s_crowdObstacles, wallCount, 0.1,
                                   velocities),
               "crowd avoid");
-        double t2 = Seconds();
+        double t2 = BenchSeconds();
         for (int32_t i = 0; i < CROWD; ++i)
         {
             mnavPos3 at = s_crowd[i].position;
@@ -817,7 +811,7 @@ static int32_t RunCrowd(mnavQuery* query, const mnavNavmesh* navmesh, mnavAvoida
             s_crowdAgents[i].position = (mnavPos2){s_crowd[i].position.x, s_crowd[i].position.z};
             s_crowdAgents[i].velocity = velocities[i];
         }
-        double t3 = Seconds();
+        double t3 = BenchSeconds();
         parts[0] += t1 - t0;
         parts[1] += t2 - tw;
         parts[2] += t3 - t2;
@@ -928,7 +922,7 @@ static void Gap(void)
                 {x, y, z}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, 0.3, 1.5, 1.0, (uint64_t)i, 0, 0};
             goals[i] = (mnavPos3){-x, y, z};
         }
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int32_t s = 0; s < STEPS; ++s)
         {
             for (int32_t i = 0; i < FLIERS; ++i)
@@ -954,7 +948,7 @@ static void Gap(void)
                 fliers[i].position.z += (double)velocities[i].z * 0.1;
             }
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
         arrived = 0;
         for (int32_t i = 0; i < FLIERS; ++i)
@@ -974,10 +968,10 @@ static void Gap(void)
 static double Repair(mnavGridFlow* field, const mnavGrid* grid, const mnavCell* goals,
                      const mnavCell* changed, int32_t changedCount)
 {
-    double start = Seconds();
+    double start = BenchSeconds();
     Check(mnavGridFlow_Update(field, grid, goals, 4, changed, changedCount), "repair");
     Check(mnavGridFlow_Continue(field, grid, INT32_MAX, NULL), "repaired");
-    return Seconds() - start;
+    return BenchSeconds() - start;
 }
 
 // Repairs of the four-goal field: a cell in the middle blocked and opened
@@ -1056,9 +1050,9 @@ static void Flow(void)
         double best = 1e30;
         for (int32_t run = 0; run < RUNS; ++run)
         {
-            double start = Seconds();
+            double start = BenchSeconds();
             Check(mnavGridFlow_Build(field, &grid, goals, count, &filter), "build");
-            double took = Seconds() - start;
+            double took = BenchSeconds() - start;
             best = took < best ? took : best;
         }
         mnavCellFlow far;
@@ -1148,9 +1142,9 @@ static double Best(mnavResult (*find)(void*), void* context)
     double best = 1e30;
     for (int32_t run = 0; run < RUNS; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         Check(find(context), "find");
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
     }
     return best;
@@ -1201,18 +1195,18 @@ static void NavFlow(const mnavNavmesh* navmesh, float side)
     double stepped = 1e30;
     for (int32_t run = 0; run < RUNS; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         Check(mnavNavFlow_Build(field, navmesh, goals, 1, NULL), "build");
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
-        start = Seconds();
+        start = BenchSeconds();
         Check(mnavNavFlow_Begin(field, navmesh, NULL, goals, 1, NULL), "begin");
         bool ended = false;
         while (!ended)
         {
             Check(mnavNavFlow_Continue(field, navmesh, 1024, &ended), "continue");
         }
-        took = Seconds() - start;
+        took = BenchSeconds() - start;
         stepped = took < stepped ? took : stepped;
     }
     mnavPolygonFlow way;
@@ -1243,9 +1237,9 @@ static void Hierarchy(void)
     mnavHierarchy* hierarchy = NULL;
     Check(mnavCreateHierarchy(&hierarchyDef, &hierarchy), "hierarchy");
     mnavHierarchyReport report;
-    double start = Seconds();
+    double start = BenchSeconds();
     Check(mnavHierarchy_Build(hierarchy, small, navmesh, NULL, &report), "build");
-    double built = Seconds() - start;
+    double built = BenchSeconds() - start;
     printf("# hierarchy: %d clusters, %d transitions, %d edges, built in %.0f us\n",
            report.clusterCount, report.transitionCount, report.edgeCount, built * 1e6);
     Report("hierarchy build", built * 1e6, "us");
@@ -1287,9 +1281,9 @@ static void Hierarchy(void)
         Check(mnavPolygon_StageArea(navmesh, middle.polygon, run % 2 == 0 ? 3 : mnav_areaWalkable),
               "area");
         Check(mnavNavmesh_Commit(navmesh), "commit");
-        double begin = Seconds();
+        double begin = BenchSeconds();
         Check(mnavHierarchy_Update(hierarchy, small, navmesh, &report), "update");
-        double took = Seconds() - begin;
+        double took = BenchSeconds() - begin;
         update = took < update ? took : update;
     }
     printf("# hierarchy update: %d of %d transitions searched\n", report.searchCount,
@@ -1375,7 +1369,7 @@ static mnavFlightVolume* FlightBake(int32_t runs)
     {
         mnavFlightBaker* baker = NULL;
         Check(mnavCreateFlightBaker(&def, &baker).result, "flight baker");
-        double start = Seconds();
+        double start = BenchSeconds();
         bytes = 0;
         nodes = 0;
         leaves = 0;
@@ -1394,7 +1388,7 @@ static mnavFlightVolume* FlightBake(int32_t runs)
             nodes += report.nodeCount;
             leaves += report.leafCount;
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
         mnavDestroyFlightBaker(baker);
     }
@@ -1478,9 +1472,9 @@ static void FlightPaths(const mnavFlightVolume* volume)
     FlightTotals totals = {0, 0, 0.0};
     for (int32_t run = 0; run < RUNS; ++run)
     {
-        double start = Seconds();
+        double start = BenchSeconds();
         totals = FindFlightPaths(query, volume);
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
     }
     // The same paths in slices of 64 nodes, as a host spreading them
@@ -1490,7 +1484,7 @@ static void FlightPaths(const mnavFlightVolume* volume)
     for (int32_t run = 0; run < RUNS; ++run)
     {
         slices = 0;
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int32_t k = 0; k < FLIGHT_PATHS; ++k)
         {
             bool ended = false;
@@ -1504,7 +1498,7 @@ static void FlightPaths(const mnavFlightVolume* volume)
             }
             Check(mnavQuery_FinishFlightPath(query, volume, &path), "finish");
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         slicedBest = took < slicedBest ? took : slicedBest;
     }
     mnavDestroyQuery(query);
@@ -1533,14 +1527,14 @@ static void FlightRays(const mnavFlightVolume* volume)
     for (int32_t run = 0; run < RUNS; ++run)
     {
         clear = 0;
-        double start = Seconds();
+        double start = BenchSeconds();
         for (int32_t k = 0; k < FLIGHT_RAYS; ++k)
         {
             mnavFlightHit hit;
             Check(mnavFlightVolume_Raycast(volume, ends[k][0], ends[k][1], &hit), "flight ray");
             clear += hit.stop == mnav_flightClear ? 1 : 0;
         }
-        double took = Seconds() - start;
+        double took = BenchSeconds() - start;
         best = took < best ? took : best;
     }
     printf("# flight rays: %d of %d clear, %.2f us per ray\n", clear, FLIGHT_RAYS,
