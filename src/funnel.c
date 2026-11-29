@@ -303,15 +303,13 @@ mnavPos3 mnavCrossing(const mnavPos3* points, int32_t count, const mnavPortal* p
 // path is pulled: a corridor changes cost fewer times than it has
 // polygons, at most the node limit, and a polygon id's 12 bytes hold a
 // pin's 8.
-MNAV_NODISCARD static bool PinFits(const mnavQuery* query, int32_t k)
-{
-    size_t room = (size_t)query->limits.nodes * sizeof(mnavPolygonId);
-    return k >= 0 && (size_t)(k + 1) * sizeof(double) <= room;
-}
-
 static double PinOf(const mnavQuery* query, int32_t k)
 {
-    MNAV_ASSERT(PinFits(query, k));
+#if MNAV_INVARIANTS
+    // Pin k fits the corridor memory.
+    size_t room = (size_t)query->limits.nodes * sizeof(mnavPolygonId);
+    MNAV_ASSERT(k >= 0 && (size_t)(k + 1) * sizeof(double) <= room);
+#endif
     double t = 0.0;
     memcpy(&t, (const unsigned char*)query->corridor + (size_t)k * sizeof(double), sizeof(t));
     return t;
@@ -319,7 +317,11 @@ static double PinOf(const mnavQuery* query, int32_t k)
 
 static void SetPin(mnavQuery* query, int32_t k, double t)
 {
-    MNAV_ASSERT(PinFits(query, k));
+#if MNAV_INVARIANTS
+    // Pin k fits the corridor memory.
+    size_t room = (size_t)query->limits.nodes * sizeof(mnavPolygonId);
+    MNAV_ASSERT(k >= 0 && (size_t)(k + 1) * sizeof(double) <= room);
+#endif
     memcpy((unsigned char*)query->corridor + (size_t)k * sizeof(double), &t, sizeof(t));
 }
 
