@@ -5,6 +5,14 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.6.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.0...v1.6.1) (2026-11-29)
+
+
+### Changed
+
+* **query:** find the nearest point through a tree of polygon bounds ([#408](https://github.com/Rawframe-Project/maul-nav/issues/408)) ([163eb0e](https://github.com/Rawframe-Project/maul-nav/commit/163eb0ed9aa775c73ac39ddc33435cea8080eea0))
+* **query:** leave the node table clean after a path search ([#406](https://github.com/Rawframe-Project/maul-nav/issues/406)) ([0d313a1](https://github.com/Rawframe-Project/maul-nav/commit/0d313a1218cb300b7e1ea3c5ded2d58ed5c38b79))
+
 ## [1.6.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.5.0...v1.6.0) (2026-11-29)
 
 This release makes straight paths weigh the filter's area costs, and
