@@ -154,6 +154,9 @@ struct mnavNavmesh
     // spans, INFINITY when it has none: what scales the search's
     // heuristic.
     double costPerMeter[MNAV_LINK_KINDS];
+    // Bit k set when link kind k has an attached link, its cost per meter
+    // finite.
+    uint64_t linkKinds;
     // The commits that changed something, so a search can tell the
     // navmesh it began on from a later one.
     uint64_t commits;
