@@ -31,7 +31,11 @@ headers must be rebuilt, as for any minor release.
   `mnavQuery_FindCorridorAreasFiltered` take a filter and give the
   straight path `mnavQuery_FindPath` gave for the same corridor;
   `mnavQuery_FindCorridorCorners` and `mnavQuery_FindCorridorAreas`
-  pull by length, as before.
+  pull by length, as before. `mnavPath.length`'s promise that the
+  straight path is never longer than the way searched now holds only
+  where every area the corridor crosses costs the same per meter, or
+  under `pullByLength`; with costs, the straight path never costs more
+  than the corridor pulled tight by length.
   ([#398](https://github.com/Rawframe-Project/maul-nav/pull/398))
 
 ### Changed
