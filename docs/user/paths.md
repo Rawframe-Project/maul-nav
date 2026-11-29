@@ -35,6 +35,8 @@ mnavResult searched =
 
 `mnavQuery_FindPath` picks its corridor by costs through points on the polygon edges, each chosen toward the end, then pulls the path tight within it. The path comes out close to the shortest, not always the shortest: on a terrain of hills and boxes less than 1% longer, and on a world of long walls with gaps 4% longer on average and up to 9%. Since the points are chosen toward the end, the way from a to b and the way back may differ in cost. `mnavQuery_FindShortestPath` takes the same arguments and gives the same kind of result, but its path is the shortest the ground allows, and it often costs fewer instructions. It needs every area the filter includes at one cost and none of them costing anything to enter (`mnav_errorInvalid` otherwise), so use it for agents with no area preferences.
 
+The straight path weighs the filter's costs per meter too. Where the corridor passes from one cost to another, the path is pulled tight run by run and crosses into the next run where the way costs least, bending there as light bends between water and air: from a road onto mud it takes the mud on the short side, and out of a dear polygon it starts in, it leaves by the near edge rather than cutting across. It never costs more than the corridor pulled tight by length, and where every area it crosses costs the same per meter it is that path. A filter's `pullByLength` pulls by length alone, as Detour does, so a path may cut across a dear polygon the search chose to walk round.
+
 ## Spreading searches over frames
 
 - **Sliced searches.** `mnavQuery_BeginPath`, then `mnavQuery_ContinuePath` with a budget of nodes each frame, then `mnavQuery_FinishPath`. The result is the one `mnavQuery_FindPath` gives, bit for bit, for any budgets. A commit in between leaves the search out of date (`mnav_errorState`); begin it again.
@@ -84,6 +86,7 @@ mnavResult moved = mnavQuery_MoveCorridor(query, &corridor, navmesh, wanted, NUL
 - After a commit, `mnavNavmesh_CheckCorridor` counts the polygons still valid from the start, and `mnavQuery_ReplanCorridor` searches again from where the corridor breaks.
 - The corners carry the off-mesh links ahead with their kinds. At a link, play the traversal, move the agent to the landing point, and move the corridor on with `mnavQuery_MoveCorridor`.
 - `mnavQuery_FindCorridorAreas` gives the corners with the runs of area along them: where the path enters mud, water or a road, and where it lands from a link, so the agent can change gait or sound there.
+- `mnavQuery_FindCorridorCorners` pulls the corridor by length. For an agent whose filter has costs, `mnavQuery_FindCorridorCornersFiltered` with that filter weighs them as the path search did, and gives the straight path `mnavQuery_FindPath` gave for the same corridor; `mnavQuery_FindCorridorAreasFiltered` gives its runs of area.
 
 A buffer too small for a path is refused, never cut: `mnavSetCorridor` returns `mnav_errorCapacity` and leaves the corridor as it was. A path's arrays live in its context's memory until that context's next search; the context's other calls, such as corners, raycasts and moves, leave them whole. Load it before the next search with the same context: a path a later search has replaced is refused with `mnav_errorStale`, and a path whose arrays or counts were changed with `mnav_errorInvalid`.
 

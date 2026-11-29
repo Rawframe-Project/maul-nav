@@ -794,7 +794,7 @@ mnavResult mnavFinishPathWork(mnavQuery* query, const mnavNavmesh* navmesh, mnav
                                                : mnav_pathUnfinished;
     int32_t last = s->found != MNAV_NO_NODE ? s->found : s->best;
     int32_t linkCount = 0;
-    int32_t pointCount = mnavStraighten(query, navmesh, last, &linkCount);
+    int32_t pointCount = mnavStraighten(query, navmesh, last, s->filter, &linkCount);
     *pathOut = (mnavPath){end,
                           query->nodes[last].cost,
                           query->nodes[last].length,

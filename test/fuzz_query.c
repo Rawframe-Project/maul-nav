@@ -188,6 +188,8 @@ static mnavQueryFilter Filter(Reader* r)
 {
     mnavQueryFilter filter = mnavDefaultQueryFilter();
     uint8_t pick = Byte(r);
+    // Now and then pulled by length, as Detour pulls.
+    filter.pullByLength = pick >= 0xE0;
     if (pick % 4 == 0)
     {
         filter.areas &= ~((uint64_t)Byte(r) << 1);
@@ -467,6 +469,19 @@ static void Corridor(Reader* r, const mnavQueryFilter* filter)
     if (result == mnav_success)
     {
         Expect(Typed(mnavSetCorridor(&corridor, &path)));
+        // The corridor of a path found, weighing the same filter, gives
+        // the path's points, bit for bit.
+        static mnavPos3 points[2 * 512 + 1];
+        int32_t pointCount = path.pointCount;
+        memcpy(points, path.points, (size_t)pointCount * sizeof(points[0]));
+        mnavCorners same;
+        if (path.end == mnav_pathFound && corridor.polygonCount == path.polygonCount &&
+            mnavQuery_FindCorridorCornersFiltered(s_query, &corridor, s_navmesh, filter, &same) ==
+                mnav_success)
+        {
+            Expect(same.pointCount == pointCount &&
+                   memcmp(same.points, points, (size_t)pointCount * sizeof(points[0])) == 0);
+        }
     }
     for (int32_t k = 0; k < 4; ++k)
     {
@@ -485,7 +500,10 @@ static void Corridor(Reader* r, const mnavQueryFilter* filter)
             op == 0 ? mnavQuery_MoveCorridor(s_query, &corridor, s_navmesh, wanted, filter, &move)
             : op == 1
                 ? mnavQuery_MoveCorridorTarget(s_query, &corridor, s_navmesh, wanted, filter, &move)
-            : op == 2 ? mnavQuery_FindCorridorCorners(s_query, &corridor, s_navmesh, &corners)
+            : op == 2 && k % 2 == 0
+                ? mnavQuery_FindCorridorCorners(s_query, &corridor, s_navmesh, &corners)
+            : op == 2 ? mnavQuery_FindCorridorCornersFiltered(s_query, &corridor, s_navmesh, filter,
+                                                              &corners)
             : op == 3 ? mnavNavmesh_CheckCorridor(s_navmesh, &corridor, filter, &valid)
             : op == 4 ? mnavQuery_ShortcutCorridor(s_query, &corridor, s_navmesh, wanted, filter,
                                                    &shortened)

@@ -34,7 +34,7 @@ enum
     // Those a clearance test may make: staging a tile and its removal.
     STAGING_CALLS = 2,
     // The calls that take a query context to search with.
-    QUERY_CALLS = 28,
+    QUERY_CALLS = 30,
 };
 
 static mnavLinkDef s_links[LINKS];
@@ -191,6 +191,11 @@ static void CallQuery(mnavQuery* q, const mnavNavmesh* n)
     CALL_WITH_ARRAY(
         count, runs,
         mnavQuery_FindCorridorAreas(q, nullptr, n, &s_out.corners, s_out.runs, 2, &s_out.count));
+    CALL_WITH(corners,
+              mnavQuery_FindCorridorCornersFiltered(q, nullptr, n, nullptr, &s_out.corners));
+    CALL_WITH_ARRAY(count, runs,
+                    mnavQuery_FindCorridorAreasFiltered(q, nullptr, n, nullptr, &s_out.corners,
+                                                        s_out.runs, 2, &s_out.count));
     CALL_WITH(move, mnavQuery_MoveCorridor(q, nullptr, n, a, nullptr, &s_out.move));
     CALL_WITH(move, mnavQuery_MoveCorridorTarget(q, nullptr, n, a, nullptr, &s_out.move));
     CALL_WITH(shortened, mnavQuery_ShortcutCorridor(q, nullptr, n, a, nullptr, &s_out.shortened));
