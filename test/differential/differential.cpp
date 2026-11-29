@@ -9,11 +9,14 @@
 // regions, as Maul Nav partitions; Maul Nav bakes 32 m tiles. Test only:
 // neither Recast nor Detour is ever linked into the library.
 //
-// It also measures what each costs, reported and never gated: a scene's
-// bake, a pair's path (nearest polygons, search and straight path), the
-// nodes a search makes and the navmesh's bytes. Each is counted in
-// user-space instructions retired where Linux's perf_event_open allows,
-// steady on a loaded machine, and timed, the best of five runs.
+// It also measures what each costs, reported and never gated, with
+// Recast baking the same 32 m tiles as Maul Nav and Detour querying that
+// tiled navmesh: a scene's bake and a tile's; a pair's path, whole and by
+// stage (the two nearest polygons, the search, the straight path along
+// the corridor), and a ray between the pair's points; the nodes a search
+// makes and the navmesh's bytes. Each is counted in user-space
+// instructions retired where Linux's perf_event_open allows, steady on a
+// loaded machine, and timed, the best of five runs.
 
 #include "DetourNavMesh.h"
 #include "DetourNavMeshBuilder.h"
@@ -137,12 +140,33 @@ struct Detour
 // m, an agent 2 m tall, 0.5 m wide, stepping 0.75 m, on slopes to 45
 // degrees; edges to 12 m and 0.3 m off; regions of 2 square meters;
 // detail samples every 1.5 m within 0.125 m.
+// The side of a tile, in meters, as Maul Nav bakes them, and Recast's
+// border round a tile, in cells: the agent's radius and 3, as Recast's
+// tile sample sets it.
+constexpr float kTileSide = 32.0f;
+constexpr int kTileBorder = 2 + 3;
+
+// The column or row of the tile holding a coordinate, as Maul Nav's.
+int TileOf(float v)
+{
+    return static_cast<int>(std::floor(v / kTileSide));
+}
+
+// A tile's column and row.
+struct TileAt
+{
+    int x;
+    int z;
+};
+
 // Recast's bake of a scene into Detour's navmesh data, which the caller
 // frees with dtFree; the ground within area, when it is given, of area
 // type 2 and flag 2, as Recast's sample marks its convex volumes, after
-// the erosion.
+// the erosion. With a tile, only that tile, with kTileBorder cells round
+// it, as Recast's tile sample bakes it; a tile with no polygon gives no
+// data, and true.
 bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut,
-          const DiffArea* area = nullptr)
+          const DiffArea* area = nullptr, const TileAt* tile = nullptr)
 {
     rcConfig cfg{};
     cfg.cs = 0.25f;
@@ -160,6 +184,18 @@ bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut,
     cfg.detailSampleMaxError = 0.125f;
     rcCalcBounds(scene.vertices, scene.vertexCount, cfg.bmin, cfg.bmax);
     rcCalcGridSize(cfg.bmin, cfg.bmax, cfg.cs, &cfg.width, &cfg.height);
+    if (tile != nullptr)
+    {
+        cfg.tileSize = static_cast<int>(kTileSide / cfg.cs);
+        cfg.borderSize = kTileBorder;
+        cfg.width = cfg.tileSize + 2 * cfg.borderSize;
+        cfg.height = cfg.width;
+        float pad = static_cast<float>(cfg.borderSize) * cfg.cs;
+        cfg.bmin[0] = static_cast<float>(tile->x) * kTileSide - pad;
+        cfg.bmin[2] = static_cast<float>(tile->z) * kTileSide - pad;
+        cfg.bmax[0] = static_cast<float>(tile->x + 1) * kTileSide + pad;
+        cfg.bmax[2] = static_cast<float>(tile->z + 1) * kTileSide + pad;
+    }
     Context ctx;
     rcHeightfield* hf = rcAllocHeightfield();
     rcCompactHeightfield* chf = rcAllocCompactHeightfield();
@@ -188,14 +224,14 @@ bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut,
                                 area->x1, 0.0f, area->z1, area->x0, 0.0f, area->z1};
         rcMarkConvexPolyArea(&ctx, ring, 4, -1000.0f, 1000.0f, 2, *chf);
     }
-    good = good && rcBuildLayerRegions(&ctx, *chf, 0, cfg.minRegionArea) &&
+    good = good && rcBuildLayerRegions(&ctx, *chf, cfg.borderSize, cfg.minRegionArea) &&
            rcBuildContours(&ctx, *chf, cfg.maxSimplificationError, cfg.maxEdgeLen, *cset) &&
            rcBuildPolyMesh(&ctx, *cset, cfg.maxVertsPerPoly, *pmesh) &&
            rcBuildPolyMeshDetail(&ctx, *pmesh, *chf, cfg.detailSampleDist, cfg.detailSampleMaxError,
                                  *dmesh);
     unsigned char* data = nullptr;
     int size = 0;
-    if (good)
+    if (good && (tile == nullptr || pmesh->npolys > 0))
     {
         for (int i = 0; i < pmesh->npolys; ++i)
         {
@@ -222,6 +258,11 @@ bool Bake(const DiffScene& scene, unsigned char** dataOut, int* sizeOut,
         params.cs = cfg.cs;
         params.ch = cfg.ch;
         params.buildBvTree = true;
+        if (tile != nullptr)
+        {
+            params.tileX = tile->x;
+            params.tileY = tile->z;
+        }
         good = dtCreateNavMeshData(&params, &data, &size);
     }
     rcFreePolyMeshDetail(dmesh);
@@ -251,6 +292,59 @@ bool Build(const DiffScene& scene, Detour& out, const DiffArea* area = nullptr)
         return false;
     }
     // Detour's node pool indexes with 16 bits.
+    return dtStatusSucceed(out.query->init(out.mesh, 32768));
+}
+
+// The tiles of a scene's bounds, as Maul Nav bakes them.
+std::vector<TileAt> Tiles(const DiffScene& scene)
+{
+    float lo[3];
+    float hi[3];
+    rcCalcBounds(scene.vertices, scene.vertexCount, lo, hi);
+    std::vector<TileAt> tiles;
+    for (int z = TileOf(lo[2]); z <= TileOf(hi[2]); ++z)
+    {
+        for (int x = TileOf(lo[0]); x <= TileOf(hi[0]); ++x)
+        {
+            tiles.push_back({x, z});
+        }
+    }
+    return tiles;
+}
+
+// Recast's bake of every tile of a scene, loaded into one Detour navmesh
+// of kTileSide tiles from the origin, as Maul Nav's; bytes receives the
+// tiles' data in all.
+bool BuildTiled(const DiffScene& scene, Detour& out, int64_t* bytes)
+{
+    *bytes = 0;
+    dtNavMeshParams params{};
+    params.tileWidth = kTileSide;
+    params.tileHeight = kTileSide;
+    params.maxTiles = 1024;
+    params.maxPolys = 4096;
+    out.mesh = dtAllocNavMesh();
+    out.query = dtAllocNavMeshQuery();
+    if (dtStatusFailed(out.mesh->init(&params)))
+    {
+        return false;
+    }
+    for (const TileAt& tile : Tiles(scene))
+    {
+        unsigned char* data = nullptr;
+        int size = 0;
+        if (!Bake(scene, &data, &size, nullptr, &tile))
+        {
+            return false;
+        }
+        if (data != nullptr &&
+            dtStatusFailed(out.mesh->addTile(data, size, DT_TILE_FREE_DATA, 0, nullptr)))
+        {
+            dtFree(data);
+            return false;
+        }
+        *bytes += size;
+    }
     return dtStatusSucceed(out.query->init(out.mesh, 32768));
 }
 
@@ -1690,19 +1784,130 @@ void Row(const char* scene, const char* what, double maul, double detour, double
         detour > 0.0 ? maul / detour : 0.0);
 }
 
-// Measures one scene's costs on both sides and prints them.
-void Costs(const Counter& counter, const DiffScene& scene, DiffMaul* maul, const Detour& d)
+// A pair made ready for Detour's stages, as DiffMaulPrepare makes it for
+// Maul Nav's: both ends snapped, and the corridor between them.
+struct DetourPair
+{
+    dtPolyRef start = 0;
+    dtPolyRef end = 0;
+    float from[3] = {};
+    float to[3] = {};
+    float target[3] = {};
+    std::vector<dtPolyRef> corridor;
+};
+
+std::vector<DetourPair> DetourPrepare(const Detour& d, const std::vector<std::vector<float>>& pairs)
+{
+    const float extents[3] = {0.5f, 2.0f, 0.5f};
+    std::vector<DetourPair> made;
+    static dtPolyRef path[4096];
+    for (const std::vector<float>& p : pairs)
+    {
+        DetourPair pair;
+        d.query->findNearestPoly(p.data(), extents, &d.filter, &pair.start, pair.from);
+        d.query->findNearestPoly(p.data() + 3, extents, &d.filter, &pair.end, pair.to);
+        std::memcpy(pair.target, p.data() + 3, sizeof(pair.target));
+        int count = 0;
+        d.query->findPath(pair.start, pair.end, pair.from, pair.to, &d.filter, path, &count, 4096);
+        pair.corridor.assign(path, path + count);
+        made.push_back(pair);
+    }
+    return made;
+}
+
+// Detour's stages, each over every pair, as DiffMaulTimeNearest and the
+// rest time Maul Nav's.
+int DetourTimeNearest(const Detour& d, const std::vector<std::vector<float>>& pairs)
+{
+    const float extents[3] = {0.5f, 2.0f, 0.5f};
+    int found = 0;
+    for (const std::vector<float>& p : pairs)
+    {
+        for (int k = 0; k < 2; ++k)
+        {
+            dtPolyRef ref = 0;
+            float point[3];
+            d.query->findNearestPoly(p.data() + 3 * k, extents, &d.filter, &ref, point);
+            found += ref != 0 ? 1 : 0;
+        }
+    }
+    return found;
+}
+
+int DetourTimeSearch(const Detour& d, const std::vector<DetourPair>& pairs)
+{
+    static dtPolyRef path[4096];
+    int found = 0;
+    for (const DetourPair& pair : pairs)
+    {
+        int count = 0;
+        d.query->findPath(pair.start, pair.end, pair.from, pair.to, &d.filter, path, &count, 4096);
+        found += count > 0 && path[count - 1] == pair.end ? 1 : 0;
+    }
+    return found;
+}
+
+int DetourTimeStraight(const Detour& d, const std::vector<DetourPair>& pairs)
+{
+    static float points[256 * 3];
+    int corners = 0;
+    for (const DetourPair& pair : pairs)
+    {
+        int count = 0;
+        d.query->findStraightPath(pair.from, pair.to, pair.corridor.data(),
+                                  static_cast<int>(pair.corridor.size()), points, nullptr, nullptr,
+                                  &count, 256);
+        corners += count;
+    }
+    return corners;
+}
+
+int DetourTimeRaycast(const Detour& d, const std::vector<DetourPair>& pairs)
+{
+    static dtPolyRef path[4096];
+    int walls = 0;
+    for (const DetourPair& pair : pairs)
+    {
+        float hit = 0.0f;
+        float normal[3];
+        int count = 0;
+        d.query->raycast(pair.start, pair.from, pair.target, &d.filter, &hit, normal, path, &count,
+                         4096);
+        walls += hit != FLT_MAX ? 1 : 0;
+    }
+    return walls;
+}
+
+// The pairs as one array of six floats each, as Maul Nav's side takes them.
+std::vector<float> Flat(const std::vector<std::vector<float>>& pairs)
+{
+    std::vector<float> flat;
+    for (const std::vector<float>& p : pairs)
+    {
+        flat.insert(flat.end(), p.begin(), p.end());
+    }
+    return flat;
+}
+
+// Measures one scene's costs on both sides, Detour's tiled as Maul Nav's,
+// and prints them.
+void Costs(const Counter& counter, const DiffScene& scene, DiffMaul* maul, const Detour& d,
+           int64_t detourBytes)
 {
     int64_t maulBytes = 0;
     Cost maulBake = Measure(counter, [&] { maulBytes = DiffMaulBake(&scene); });
-    int detourBytes = 0;
+    std::vector<TileAt> tiles = Tiles(scene);
     Cost detourBake = Measure(counter,
                               [&]
                               {
-                                  unsigned char* data = nullptr;
-                                  if (Bake(scene, &data, &detourBytes))
+                                  for (const TileAt& tile : tiles)
                                   {
-                                      dtFree(data);
+                                      unsigned char* data = nullptr;
+                                      int size = 0;
+                                      if (Bake(scene, &data, &size, nullptr, &tile))
+                                      {
+                                          dtFree(data);
+                                      }
                                   }
                               });
     std::vector<std::vector<float>> pairs = Pairs(maul, d);
@@ -1738,19 +1943,46 @@ void Costs(const Counter& counter, const DiffScene& scene, DiffMaul* maul, const
                                        DetourPath(d, p.data(), p.data() + 3, &length, nullptr);
                                    }
                                });
-    if (counter.available())
+    std::vector<float> flat = Flat(pairs);
+    int32_t count = static_cast<int32_t>(pairs.size());
+    DiffMaulPairs* ready = DiffMaulPrepare(maul, flat.data(), count);
+    std::vector<DetourPair> detourReady = DetourPrepare(d, pairs);
+    // Each stage's count is summed, so that no work is dropped as unused.
+    int64_t sink = 0;
+    Cost maulNearest =
+        Measure(counter, [&] { sink += DiffMaulTimeNearest(maul, flat.data(), count); });
+    Cost detourNearest = Measure(counter, [&] { sink += DetourTimeNearest(d, pairs); });
+    Cost maulSearch = Measure(counter, [&] { sink += DiffMaulTimeSearch(maul, ready); });
+    Cost detourSearch = Measure(counter, [&] { sink += DetourTimeSearch(d, detourReady); });
+    Cost maulStraight = Measure(counter, [&] { sink += DiffMaulTimeStraight(maul, ready); });
+    Cost detourStraight = Measure(counter, [&] { sink += DetourTimeStraight(d, detourReady); });
+    Cost maulRay = Measure(counter, [&] { sink += DiffMaulTimeRaycast(maul, ready); });
+    Cost detourRay = Measure(counter, [&] { sink += DetourTimeRaycast(d, detourReady); });
+    DiffMaulPairsDestroy(ready);
+    double t = tiles.empty() ? 1.0 : static_cast<double>(tiles.size());
+    auto Both = [&](const char* what, const Cost& m, const Cost& r, double per, double insScale,
+                    const char* insUnit, double timeScale, const char* timeUnit)
     {
-        Row(scene.name, "bake", maulBake.instructions, detourBake.instructions, 1e6, "M ins");
-    }
-    Row(scene.name, "bake", maulBake.seconds, detourBake.seconds, 1e-3, "ms");
-    if (counter.available())
-    {
-        Row(scene.name, "path", maulPaths.instructions / n, detourPaths.instructions / n, 1e3,
-            "k ins");
-    }
-    Row(scene.name, "path", maulPaths.seconds / n, detourPaths.seconds / n, 1e-6, "us");
+        if (counter.available())
+        {
+            Row(scene.name, what, m.instructions / per, r.instructions / per, insScale, insUnit);
+        }
+        Row(scene.name, what, m.seconds / per, r.seconds / per, timeScale, timeUnit);
+    };
+    Both("bake", maulBake, detourBake, 1.0, 1e6, "M ins", 1e-3, "ms");
+    Both("tile", maulBake, detourBake, t, 1e6, "M ins", 1e-3, "ms");
+    Both("path", maulPaths, detourPaths, n, 1e3, "k ins", 1e-6, "us");
+    Both("nearest", maulNearest, detourNearest, n, 1e3, "k ins", 1e-6, "us");
+    Both("search", maulSearch, detourSearch, n, 1e3, "k ins", 1e-6, "us");
+    Both("straight", maulStraight, detourStraight, n, 1e3, "k ins", 1e-6, "us");
+    Both("raycast", maulRay, detourRay, n, 1e3, "k ins", 1e-6, "us");
     Row(scene.name, "nodes", maulNodes / n, detourNodes / n, 1.0, "");
-    Row(scene.name, "bytes", static_cast<double>(maulBytes), detourBytes, 1e3, "kB");
+    Row(scene.name, "bytes", static_cast<double>(maulBytes), static_cast<double>(detourBytes), 1e3,
+        "kB");
+    if (ready == nullptr || sink < 0)
+    {
+        Say("%s: the stages could not be made ready\n", scene.name);
+    }
 }
 
 // The machine's load over the last minute, where Linux reports it.
@@ -1966,8 +2198,8 @@ int main()
                 : "nearest points differ past the list\n");
     pass = pass && nearest;
     Counter counter;
-    Say("\ncosts, best of five, reported and not gated; Maul Nav in 32 m tiles, Recast "
-        "untiled; %s; load average %.2f\n",
+    Say("\ncosts, best of five, reported and not gated; both in 32 m tiles; %s; load average "
+        "%.2f\n",
         counter.available() ? "instructions are user space's, retired"
                             : "no instruction counter here, time only",
         Load());
@@ -1977,10 +2209,11 @@ int main()
     {
         DiffScene scene = DiffGetScene(i);
         Detour d;
+        int64_t bytes = 0;
         DiffMaul* maul = DiffMaulBuild(&scene);
-        if (maul != nullptr && Build(scene, d))
+        if (maul != nullptr && BuildTiled(scene, d, &bytes))
         {
-            Costs(counter, scene, maul, d);
+            Costs(counter, scene, maul, d, bytes);
         }
         DiffMaulDestroy(maul);
     }

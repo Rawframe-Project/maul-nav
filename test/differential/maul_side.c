@@ -364,3 +364,134 @@ int32_t DiffMaulMove(DiffMaul* maul, const float a[3], const float to[3], float 
     end[2] = (float)move.point.z;
     return move.end == mnav_moveReached ? 0 : (move.end == mnav_moveWall ? 1 : 2);
 }
+
+struct DiffMaulPairs
+{
+    int32_t count;
+    mnavNearest* starts;
+    mnavNearest* ends;
+    mnavPos3* targets;
+    mnavCorridor* corridors;
+    mnavPolygonId** buffers;
+};
+
+void DiffMaulPairsDestroy(DiffMaulPairs* pairs)
+{
+    if (pairs == nullptr)
+    {
+        return;
+    }
+    for (int32_t i = 0; pairs->buffers != nullptr && i < pairs->count; ++i)
+    {
+        free(pairs->buffers[i]);
+    }
+    free(pairs->starts);
+    free(pairs->ends);
+    free(pairs->targets);
+    free(pairs->corridors);
+    free(pairs->buffers);
+    free(pairs);
+}
+
+DiffMaulPairs* DiffMaulPrepare(DiffMaul* maul, const float* pairs, int32_t count)
+{
+    DiffMaulPairs* made = calloc(1, sizeof(DiffMaulPairs));
+    size_t n = count > 0 ? (size_t)count : 1u;
+    if (made == nullptr)
+    {
+        return nullptr;
+    }
+    made->count = count;
+    made->starts = calloc(n, sizeof(mnavNearest));
+    made->ends = calloc(n, sizeof(mnavNearest));
+    made->targets = calloc(n, sizeof(mnavPos3));
+    made->corridors = calloc(n, sizeof(mnavCorridor));
+    made->buffers = calloc(n, sizeof(mnavPolygonId*));
+    bool good = made->starts != nullptr && made->ends != nullptr && made->targets != nullptr &&
+                made->corridors != nullptr && made->buffers != nullptr;
+    for (int32_t i = 0; good && i < count; ++i)
+    {
+        const float* p = &pairs[i * 6];
+        mnavPath path;
+        good = Nearest(maul, p, &made->starts[i]) && Nearest(maul, p + 3, &made->ends[i]) &&
+               mnavQuery_FindPath(maul->query, maul->navmesh, made->starts[i].polygon,
+                                  made->starts[i].point, made->ends[i].polygon, made->ends[i].point,
+                                  &maul->filter, &path) == mnav_success &&
+               path.polygonCount > 0;
+        made->targets[i] = (mnavPos3){p[3], p[4], p[5]};
+        if (good)
+        {
+            made->buffers[i] = calloc((size_t)path.polygonCount, sizeof(mnavPolygonId));
+            good =
+                made->buffers[i] != nullptr &&
+                mnavResetCorridor(&made->corridors[i], made->buffers[i], path.polygonCount,
+                                  made->starts[i].polygon, made->starts[i].point) == mnav_success &&
+                mnavSetCorridor(&made->corridors[i], &path) == mnav_success;
+        }
+    }
+    if (!good)
+    {
+        DiffMaulPairsDestroy(made);
+        return nullptr;
+    }
+    return made;
+}
+
+int32_t DiffMaulTimeNearest(DiffMaul* maul, const float* pairs, int32_t count)
+{
+    int32_t found = 0;
+    for (int32_t i = 0; i < 2 * count; ++i)
+    {
+        mnavNearest n;
+        found += Nearest(maul, &pairs[i * 3], &n) ? 1 : 0;
+    }
+    return found;
+}
+
+int32_t DiffMaulTimeSearch(DiffMaul* maul, const DiffMaulPairs* pairs)
+{
+    int32_t found = 0;
+    for (int32_t i = 0; i < pairs->count; ++i)
+    {
+        mnavPathEnd end = mnav_pathNone;
+        found +=
+            mnavQuery_CheckReachable(maul->query, maul->navmesh, pairs->starts[i].polygon,
+                                     pairs->starts[i].point, pairs->ends[i].polygon,
+                                     pairs->ends[i].point, &maul->filter, &end) == mnav_success &&
+                    end == mnav_pathFound
+                ? 1
+                : 0;
+    }
+    return found;
+}
+
+int32_t DiffMaulTimeStraight(DiffMaul* maul, const DiffMaulPairs* pairs)
+{
+    int32_t corners = 0;
+    for (int32_t i = 0; i < pairs->count; ++i)
+    {
+        mnavCorners c;
+        if (mnavQuery_FindCorridorCorners(maul->query, &pairs->corridors[i], maul->navmesh, &c) ==
+            mnav_success)
+        {
+            corners += c.pointCount;
+        }
+    }
+    return corners;
+}
+
+int32_t DiffMaulTimeRaycast(DiffMaul* maul, const DiffMaulPairs* pairs)
+{
+    int32_t walls = 0;
+    for (int32_t i = 0; i < pairs->count; ++i)
+    {
+        mnavRay ray;
+        if (mnavQuery_Raycast(maul->query, maul->navmesh, pairs->starts[i].polygon,
+                              pairs->starts[i].point, pairs->targets[i], &maul->filter,
+                              &ray) == mnav_success)
+        {
+            walls += ray.end == mnav_rayWall ? 1 : 0;
+        }
+    }
+    return walls;
+}

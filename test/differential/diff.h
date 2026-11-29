@@ -123,6 +123,27 @@ extern "C"
     int32_t DiffMaulMove(DiffMaul* maul, const float a[3], const float to[3], float start[3],
                          float end[3]);
 
+    // Pairs of points, six floats each, made ready for timing each stage of
+    // a path apart: both ends snapped as DiffMaulPath snaps them, and the
+    // corridor of the path between them.
+    typedef struct DiffMaulPairs DiffMaulPairs;
+
+    // Makes count pairs ready, every end of which must snap; NULL on
+    // failure.
+    DiffMaulPairs* DiffMaulPrepare(DiffMaul* maul, const float* pairs, int32_t count);
+
+    void DiffMaulPairsDestroy(DiffMaulPairs* pairs);
+
+    // The stages, each over every pair: the two nearest points; the
+    // search, without a path made (mnavQuery_CheckReachable); the straight
+    // path along the path's corridor (mnavQuery_FindCorridorCorners); and
+    // a ray from the snapped first point toward the second. Each returns
+    // a count of what it found, so that nothing is left undone.
+    int32_t DiffMaulTimeNearest(DiffMaul* maul, const float* pairs, int32_t count);
+    int32_t DiffMaulTimeSearch(DiffMaul* maul, const DiffMaulPairs* pairs);
+    int32_t DiffMaulTimeStraight(DiffMaul* maul, const DiffMaulPairs* pairs);
+    int32_t DiffMaulTimeRaycast(DiffMaul* maul, const DiffMaulPairs* pairs);
+
 #ifdef __cplusplus
 }
 #endif
