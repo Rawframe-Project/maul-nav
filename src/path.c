@@ -551,7 +551,8 @@ mnavResult mnavBeginPathWork(mnavQuery* query, const mnavNavmesh* navmesh,
                       false,
                       false,
                       {-1, -1, -1, -1},
-                      true};
+                      true,
+                      filter != nullptr && !filter->pullByLength};
     query->nodes[0] = (mnavSearchNode){start,
                                        start,
                                        start,
@@ -794,7 +795,8 @@ mnavResult mnavFinishPathWork(mnavQuery* query, const mnavNavmesh* navmesh, mnav
                                                : mnav_pathUnfinished;
     int32_t last = s->found != MNAV_NO_NODE ? s->found : s->best;
     int32_t linkCount = 0;
-    int32_t pointCount = mnavStraighten(query, navmesh, last, s->filter, &linkCount);
+    int32_t pointCount =
+        mnavStraighten(query, navmesh, last, s->weighs ? s->filter : nullptr, &linkCount);
     *pathOut = (mnavPath){end,
                           query->nodes[last].cost,
                           query->nodes[last].length,

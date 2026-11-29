@@ -19,8 +19,8 @@ int32_t mnavPathPolygons(mnavQuery* query, const mnavNavmesh* navmesh, int32_t l
 
 // Writes the straight path from the start to node last into the points,
 // and the off-mesh links it crosses into the links; returns the points.
-// Under a filter that weighs costs, the path weighs each polygon's cost
-// per meter; NULL pulls it by length.
+// Under a filter, the path weighs each polygon's cost per meter; NULL
+// pulls it by length.
 int32_t mnavStraighten(mnavQuery* query, const mnavNavmesh* navmesh, int32_t last,
                        const mnavQueryFilter* filter, int32_t* linkCount);
 
@@ -43,10 +43,11 @@ mnavPos3 mnavCrossing(const mnavPos3* points, int32_t count, const mnavPortal* p
 
 // Pulls the first portals of the context tight into the straight path,
 // stretch by stretch between off-mesh links: the first portal is the start
-// point, the last the end. Where the portals' costs per meter differ, each
-// stretch is pulled run by run, the points between runs placed where the
-// way costs least. Returns the points; linkCount receives the links.
-int32_t mnavPullPortals(mnavQuery* query, const mnavNavmesh* navmesh, int32_t portals,
+// point, the last the end. With weigh set, where the portals' costs per
+// meter differ, each stretch is pulled run by run, the points between runs
+// placed where the way costs least; without, as when the costs are all
+// one, by length. Returns the points; linkCount receives the links.
+int32_t mnavPullPortals(mnavQuery* query, const mnavNavmesh* navmesh, int32_t portals, bool weigh,
                         int32_t* linkCount);
 
 #endif // MAUL_NAV_SRC_FUNNEL_H

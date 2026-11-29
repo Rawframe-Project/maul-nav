@@ -121,10 +121,8 @@ typedef struct mnavPortal
     // node's low; -1 otherwise.
     int32_t link;
     // The cost per meter of the polygon it leads into, 0 when the pull is
-    // by length; and, where the cost changes, the fraction of the way from
-    // left to right the straight path crosses it.
+    // by length.
     float cost;
-    double pin;
 } mnavPortal;
 
 // A search in progress: the end it heads for, what stopped ways on, and
@@ -165,6 +163,10 @@ typedef struct mnavSearch
     // Whether nodes stand on portals at their point toward the end; a
     // search with no end stands them at the portals' midpoints.
     bool toward;
+    // Whether its straight path weighs the filter's costs: not when the
+    // caller gave none, so every area costs 1 and the pull by length is
+    // the same path, nor when the filter pulls by length.
+    bool weighs;
 } mnavSearch;
 
 // A flight search in progress, in plain data so that the
@@ -247,7 +249,7 @@ struct mnavQuery
     // nodes plus one bound both. Then the links crossed. The exact search,
     // which pulls no corridor, keeps a table of the nodes it made there:
     // the node table's size of int32_t, at most four per node, where the
-    // portals hold two of 64 bytes per node.
+    // portals hold two of 56 bytes per node.
     union
     {
         mnavPortal* portals;
