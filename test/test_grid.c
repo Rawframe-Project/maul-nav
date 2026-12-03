@@ -18,7 +18,7 @@
 #include <string.h>
 
 // The hash of the random grids' paths, the same on every platform.
-#define GRIDS_HASH 0xdc50aa439481c4dcull
+#define GRIDS_HASH 0x0a34bf9a8061707full
 
 enum
 {
@@ -230,6 +230,49 @@ static void TestLimitsAndEnds(void)
     mnavDestroyQuery(query);
 }
 
+static void TestWalledOffJumpsStopNearest(void)
+{
+    // A 5 by 3 grid with column 3 closed: jump point search makes no node
+    // past the start, yet the path runs to the cell it passed nearest the
+    // end, as A*'s does.
+    memset(s_areas, mnav_areaWalkable, sizeof(s_areas));
+    for (int32_t y = 0; y < 3; ++y)
+    {
+        s_areas[y * 5 + 3] = mnav_areaNone;
+    }
+    mnavGrid grid = Grid(5, 3);
+    mnavGridPath path;
+    mnavQueryFilter weighted = Weighted();
+    mnavQuery* query = MakeQuery(64, 1000.0f);
+    CHECK(mnavQuery_FindGridPath(query, &grid, (mnavCell){0, 1}, (mnavCell){4, 1}, nullptr,
+                                 &path) == mnav_success &&
+              path.end == mnav_pathNone && path.cellCount == 2 && path.cells[0].x == 0 &&
+              path.cells[0].y == 1 && path.cells[1].x == 2 && path.cells[1].y == 1 &&
+              path.length == 1.0 && path.cost == 1.0,
+          "jump point search: to column 2");
+    CHECK(mnavQuery_FindGridPath(query, &grid, (mnavCell){0, 1}, (mnavCell){4, 1}, &weighted,
+                                 &path) == mnav_success &&
+              path.end == mnav_pathNone && path.cellCount == 2 && path.cells[1].x == 2 &&
+              path.cells[1].y == 1 && path.length == 1.0,
+          "A*: the same");
+    // On a 6 by 3 grid with column 4 closed, from a corner, the nearest
+    // cell passed lies across a diagonal and then along a side: the path
+    // turns once on the way.
+    memset(s_areas, mnav_areaWalkable, sizeof(s_areas));
+    for (int32_t y = 0; y < 3; ++y)
+    {
+        s_areas[y * 6 + 4] = mnav_areaNone;
+    }
+    grid = Grid(6, 3);
+    CHECK(mnavQuery_FindGridPath(query, &grid, (mnavCell){0, 0}, (mnavCell){5, 2}, nullptr,
+                                 &path) == mnav_success &&
+              path.end == mnav_pathNone && path.cellCount == 3 && path.cells[1].x == 2 &&
+              path.cells[1].y == 2 && path.cells[2].x == 3 && path.cells[2].y == 2 &&
+              path.length == 2.0 * 1.4142135623730951 * 0.5 + 0.5,
+          "across a diagonal, then along a side");
+    mnavDestroyQuery(query);
+}
+
 static void TestPathAsLongAsTheLimit(void)
 {
     // Four cells of 0.5 m along a row: 2 m, exactly the length allowed.
@@ -249,11 +292,21 @@ static void TestPathAsLongAsTheLimit(void)
     mnavDestroyQuery(query);
 }
 
+// The octile distance between two cells, in cells.
+static double Octile(mnavCell a, mnavCell b)
+{
+    double dx = fabs((double)a.x - (double)b.x);
+    double dy = fabs((double)a.y - (double)b.y);
+    double low = dx < dy ? dx : dy;
+    double high = dx < dy ? dy : dx;
+    return (high - low) + low * 1.4142135623730951;
+}
+
 static void TestJumpsMatchAStar(void)
 {
     // On random grids, a fifth to a third blocked, jump point search and A*
-    // agree on whether the end is reached and on the cost; every path is
-    // pinned.
+    // agree on whether the end is reached, on the cost, and short of the
+    // end on how near it they stop; every path is pinned.
     mnavQuery* query = MakeQuery(4096, 1000.0f);
     mnavGrid grid = Grid(SIDE, SIDE);
     mnavQueryFilter weighted = Weighted();
@@ -285,11 +338,16 @@ static void TestJumpsMatchAStar(void)
         hash = mnavHash64(hash, jumps.cells, (int64_t)((size_t)jumps.cellCount * sizeof(mnavCell)));
         double cost = jumps.cost;
         mnavPathEnd end = jumps.end;
+        mnavCell nearJumps = jumps.cells[jumps.cellCount - 1];
         CHECK(mnavQuery_FindGridPath(query, &grid, a, b, &weighted, &plain) == mnav_success, "A*");
         hash = mnavHash64(hash, plain.cells, (int64_t)((size_t)plain.cellCount * sizeof(mnavCell)));
         found += end == mnav_pathFound ? 1 : 0;
+        // Short of the end, both stop as near it: A* makes a node of every
+        // cell it reaches, jump point search passes over most.
+        mnavCell nearPlain = plain.cells[plain.cellCount - 1];
         agree += end == plain.end &&
-                         (end != mnav_pathFound || fabs(cost - plain.cost) <= 1e-9 * plain.cost)
+                         (end != mnav_pathFound || fabs(cost - plain.cost) <= 1e-9 * plain.cost) &&
+                         Octile(nearJumps, b) == Octile(nearPlain, b)
                      ? 1
                      : 0;
     }
@@ -565,6 +623,7 @@ int main(void)
     TestCornersAndBlocks();
     TestCostsSteerA();
     TestLimitsAndEnds();
+    TestWalledOffJumpsStopNearest();
     TestPathAsLongAsTheLimit();
     TestJumpsMatchAStar();
     TestFourNeighbours();
