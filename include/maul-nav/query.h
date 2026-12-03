@@ -50,6 +50,12 @@ extern "C"
         // cost per meter: NaN with mnav_errorInvalid, below 0 or past the
         // bound, an infinity included, with mnav_errorLimit.
         float enterCosts[MNAV_AREA_TYPES];
+        // What crossing an off-mesh link of each kind costs, as a factor on
+        // the cost the link declares, MNAV_MIN_AREA_COST to
+        // MNAV_MAX_AREA_COST; 1 by default. A slow climber pays more for a
+        // ladder than a light one, from the same link. Every call that takes
+        // a filter refuses a factor as it does a cost per meter.
+        float kindCosts[MNAV_LINK_KINDS];
         // Whether straight paths are pulled tight by length alone, as
         // Detour pulls them; false by default. Otherwise a straight path
         // weighs each area's cost per meter: where the cost changes along
@@ -86,6 +92,10 @@ extern "C"
         // Every walkable area type: all but area 0.
         filter.areas = ~(uint64_t)1;
         filter.kinds = ~(uint64_t)0;
+        for (int kind = 0; kind < MNAV_LINK_KINDS; ++kind)
+        {
+            filter.kindCosts[kind] = 1.0f;
+        }
         return filter;
     }
 
@@ -368,7 +378,8 @@ extern "C"
     /// another, and the heuristic is scaled by the cheapest included area's
     /// cost; polygons of
     /// excluded areas other than the start polygon are not entered. Attached
-    /// off-mesh links of included kinds are crossed at their declared cost,
+    /// off-mesh links of included kinds are crossed at their declared cost
+    /// times their kind's factor in the filter,
     /// the heuristic scaled down to the lowest cost per meter among them.
     /// The corridor found is pulled tight into a straight path with the
     /// funnel algorithm, stretch by stretch between links.
@@ -412,7 +423,8 @@ extern "C"
     /// by portal.
     /// Polygons of excluded areas other than the start polygon are not
     /// entered. Attached off-mesh links of included kinds are crossed at
-    /// their declared cost, from the takeoff point to the landing point.
+    /// their declared cost times their kind's factor in the filter, from
+    /// the takeoff point to the landing point.
     /// Ties go to the node made first. When the nodes run out, the
     /// A* search tells whether the end can be reached at all, and an end it
     /// cannot reach ends the search as no path. The result is that of mnavQuery_FindPath:

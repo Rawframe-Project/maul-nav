@@ -185,6 +185,56 @@ static void TestCheapTeleportsKeepTheSearchExact(void)
     mnavDestroyNavmesh(navmesh);
 }
 
+static void TestKindFactorsWeighLinks(void)
+{
+    // The row of five, a teleport back from 5.5 to 29.5: walking from 10.5
+    // to 25 costs 14.5, the teleport 5 + its cost + 4.5.
+    mnavNavmesh* navmesh = Make(s_handRowOfFive, sizeof(s_handRowOfFive));
+    mnavQuery* query = MakeQuery();
+    (void)AddLink(navmesh, 5.5, 29.5, 1.0f, mnav_linkTeleport, false);
+    mnavQueryFilter filter = mnavDefaultQueryFilter();
+    filter.kindCosts[mnav_linkTeleport] = 6.0f;
+    mnavPath path = Walk(query, navmesh, &filter, 10.5, 7.5, 25.0, 7.5);
+    CHECK(path.end == mnav_pathFound && path.linkCount == 0 && path.cost == 14.5,
+          "a teleport weighed 6 times: the walk");
+    mnavPath shortest = {0};
+    mnavNearest a;
+    mnavNearest b;
+    mnavVec3 box = {0.1f, 1.0f, 0.1f};
+    CHECK(mnavNavmesh_FindNearest(navmesh, (mnavPos3){10.5, 0.0, 7.5}, box, nullptr, &a) ==
+                  mnav_success &&
+              mnavNavmesh_FindNearest(navmesh, (mnavPos3){25.0, 0.0, 7.5}, box, nullptr, &b) ==
+                  mnav_success &&
+              mnavQuery_FindShortestPath(query, navmesh, a.polygon, a.point, b.polygon, b.point,
+                                         &filter, &shortest) == mnav_success &&
+              shortest.end == mnav_pathFound && shortest.linkCount == 0 && shortest.cost == 14.5,
+          "and the exact search's walk");
+    // Another kind's factor leaves it alone.
+    filter = mnavDefaultQueryFilter();
+    filter.kindCosts[mnav_linkJump] = 6.0f;
+    path = Walk(query, navmesh, &filter, 10.5, 7.5, 25.0, 7.5);
+    CHECK(path.end == mnav_pathFound && path.linkCount == 1 && fabs(path.cost - 10.5) < 1.0e-12,
+          "a jump's factor: the teleport as before");
+    mnavDestroyNavmesh(navmesh);
+    // A teleport of cost 6 at a quarter: 1.5, cheaper than the walk; and
+    // the heuristic, scaled by the weighed cost per meter, keeps both
+    // searches exact.
+    navmesh = Make(s_handRowOfFive, sizeof(s_handRowOfFive));
+    (void)AddLink(navmesh, 5.5, 29.5, 6.0f, mnav_linkTeleport, false);
+    filter = mnavDefaultQueryFilter();
+    filter.kindCosts[mnav_linkTeleport] = 0.25f;
+    path = Walk(query, navmesh, &filter, 10.5, 7.5, 25.0, 7.5);
+    CHECK(path.end == mnav_pathFound && path.linkCount == 1 && fabs(path.cost - 11.0) < 1.0e-12,
+          "a dear teleport weighed down: taken at 1.5");
+    CHECK(mnavQuery_FindShortestPath(query, navmesh, a.polygon, a.point, b.polygon, b.point,
+                                     &filter, &shortest) == mnav_success &&
+              shortest.end == mnav_pathFound && shortest.linkCount == 1 &&
+              fabs(shortest.cost - 11.0) < 1.0e-12,
+          "by the exact search too");
+    mnavDestroyQuery(query);
+    mnavDestroyNavmesh(navmesh);
+}
+
 static void TestLeftOutKindsDoNotWeakenTheSearch(void)
 {
     // Corner to corner across a 4 by 4 grid of squares from (5, 5) to
@@ -214,6 +264,7 @@ int main(void)
     TestJumpingAGap();
     TestTwoWaysAndDetached();
     TestCheapTeleportsKeepTheSearchExact();
+    TestKindFactorsWeighLinks();
     TestLeftOutKindsDoNotWeakenTheSearch();
     return s_failures == 0 ? 0 : 1;
 }
