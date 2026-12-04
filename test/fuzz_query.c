@@ -650,7 +650,15 @@ static void Graph(Reader* r, const mnavQueryFilter* filter)
         edges[e] = (mnavGraphEdge){from, to, length, area, (pick & 2) != 0};
     }
     mnavResult result = mnavGraph_Set(graph, points, pointCount, edges, edgeCount);
-    ExpectRange(finite, past, result);
+    if (pointCount > def.limits.points || edgeCount > def.limits.edges)
+    {
+        // Too many is refused before the points and edges are read.
+        Expect(result == mnav_errorCapacity);
+    }
+    else
+    {
+        ExpectRange(finite, past, result);
+    }
     Expect(Typed(result));
     int32_t start = (int32_t)(Byte(r) % 14) - 1;
     int32_t end = (int32_t)(Byte(r) % 14) - 1;

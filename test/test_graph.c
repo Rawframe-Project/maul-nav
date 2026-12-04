@@ -16,6 +16,7 @@
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 enum
@@ -360,6 +361,26 @@ static void TestChecks(void)
     }
     CHECK(mnavGraph_Set(graph, points, 4, many, 6) == mnav_errorCapacity,
           "more edges than the limit");
+    // Too many is refused before either array is read: each holds one item
+    // fewer than its count, on the heap so that a read past it traps, and
+    // its first point is NaN, which a read would refuse as misuse.
+    mnavPos3* four = malloc(4 * sizeof(mnavPos3));
+    mnavGraphEdge* five = malloc(5 * sizeof(mnavGraphEdge));
+    CHECK(four != nullptr && five != nullptr, "the arrays");
+    memcpy(four, points, 4 * sizeof(mnavPos3));
+    four[0].x = (double)NAN;
+    for (int32_t e = 0; e < 5; ++e)
+    {
+        five[e] = good;
+    }
+    uint64_t misuse = mnavGraph_GetMisuse(graph);
+    CHECK(mnavGraph_Set(graph, four, 5, five, 4) == mnav_errorCapacity &&
+              mnavGraph_Set(graph, four, 3, five, 6) == mnav_errorCapacity &&
+              mnavGraph_Set(graph, four, INT32_MAX, five, INT32_MAX) == mnav_errorCapacity &&
+              mnavGraph_GetMisuse(graph) == misuse,
+          "too many, refused before the arrays are read");
+    free(four);
+    free(five);
     CHECK(mnavGraph_Set(nullptr, points, 4, many, 1) == mnav_errorInvalid &&
               mnavGraph_Set(graph, nullptr, 4, many, 1) == mnav_errorInvalid &&
               mnavGraph_Set(graph, points, 4, nullptr, 1) == mnav_errorInvalid &&
