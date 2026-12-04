@@ -7,17 +7,60 @@ may change the API, the ABI and the tile formats.
 
 ## [1.7.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.1...v1.7.0) (2026-12-04)
 
+This release adds what the engine's navigation reaches first: link
+costs per agent and bounds per search, and fixes grid paths that end
+short of their goal. Until a filter sets link factors or a context sets
+search bounds, every navmesh path, corridor, field and tile is the same
+as 1.6.1's, bit for bit; a grid path under jump point search that does
+not reach its end now ends at the cell nearest the end, as documented,
+rather than at the start. Tiles baked by 1.6.1 still load. The query
+filter grows by one field, so a program built against 1.6.1's headers
+must be rebuilt, as for any minor release.
 
 ### Added
 
-* **query:** bound a context's path searches below its limits ([#416](https://github.com/Rawframe-Project/maul-nav/issues/416)) ([5faa08f](https://github.com/Rawframe-Project/maul-nav/commit/5faa08f128c6ab4b39b13108a6571519e193d73a))
-* **query:** stop a grid jump search at the nearest cell it passed ([#414](https://github.com/Rawframe-Project/maul-nav/issues/414)) ([a8200ae](https://github.com/Rawframe-Project/maul-nav/commit/a8200aeb9e967c846c8f86526f46ea0a0c5c1b42))
-* **query:** weigh off-mesh links by kind in the filter ([#415](https://github.com/Rawframe-Project/maul-nav/issues/415)) ([e19e2a8](https://github.com/Rawframe-Project/maul-nav/commit/e19e2a8ec3adcf2d52858d494a31e340ff8e55dd))
+- `mnavQueryFilter.kindCosts` weighs off-mesh links per agent: crossing
+  a link costs the cost its def declares times its kind's factor, 1 by
+  default, from `MNAV_MIN_AREA_COST` to `MNAV_MAX_AREA_COST`. One ladder
+  can cost a slow climber four times what it costs a light one, from
+  the same link. The path searches, the exact shortest path, the
+  hierarchy (with the filter it was built with) and the navmesh flow
+  fields weigh links this way, and the heuristic takes the factor in,
+  so a factor below 1 keeps the searches exact. Every call that takes a
+  filter refuses a NaN factor with `mnav_errorInvalid` and one out of
+  range with `mnav_errorLimit`.
+  ([#415](https://github.com/Rawframe-Project/maul-nav/pull/415))
+- `mnavQuery_SetSearchLimits` gives a query context tighter bounds,
+  within the limits it was made with: fewer nodes and a shorter path
+  length for the path searches a host calls (navmesh, exact,
+  reachability, corridor replans, grid, graph and flight), each ending
+  out of nodes or too long as under the context's own limits. A guard
+  that looks only 20 m for the player shares one context with the full
+  searches, and nothing is allocated. A sliced search keeps the bounds
+  it began with; a hierarchy's build, updates and paths and link
+  generation keep the full limits. `mnavQuery_GetSearchLimits` reads
+  them back.
+  ([#416](https://github.com/Rawframe-Project/maul-nav/pull/416))
 
+### Fixed
+
+- A grid path under jump point search (8 moves, every included area at
+  one cost, no entering costs) that ends short of its end, with no path,
+  out of nodes or too long, now runs to the cell nearest the end, as
+  `mnavQuery_FindGridPath` documents and as A* already did. Before, a
+  search walled off before any jump point returned the start alone.
+  Partial grid paths under jump point search change; found paths do not.
+  ([#414](https://github.com/Rawframe-Project/maul-nav/pull/414))
 
 ### Changed
 
-* **bake:** walk columns by row instead of dividing the column index ([#409](https://github.com/Rawframe-Project/maul-nav/issues/409)) ([c589ba5](https://github.com/Rawframe-Project/maul-nav/commit/c589ba5d675f71734b461f5f9562fd358cc68d20))
+- The bake's region, contour and erosion passes walk columns row by row
+  instead of recovering each column's place by division, and the height
+  patch's flood queues columns by place. Every tile's bytes are the
+  same. On the world scene erosion takes about 30% less time and
+  regions about 20% less, and the whole bake went from 1.10 to 1.30
+  times Recast's time to 0.94 to 1.14 times in the same runs.
+  ([#409](https://github.com/Rawframe-Project/maul-nav/pull/409))
 
 ## [1.6.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.0...v1.6.1) (2026-11-29)
 
