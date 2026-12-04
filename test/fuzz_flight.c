@@ -14,6 +14,8 @@
 //   the voxels finds one, its steps clear when sampled; a raycast stops
 //   no later than sampling finds a blocked point, and only after open
 //   ones; a nearest point is open and no farther than any open voxel.
+//   Under tighter search bounds, a search gives what a sliced search
+//   begun under them gives once the full limits are set again.
 
 #include "allocator.h"
 #include "bytes.h"
@@ -307,15 +309,20 @@ static void Voxel(mnavPos3 p, int32_t v[3])
     v[2] = (int32_t)floor(p.z);
 }
 
-// The path again in slices of a number of nodes: the same to the bit.
+// The path again in slices of a number of nodes: the same to the bit,
+// also when other search bounds are set once the search has begun.
 static void CheckSlices(mnavQuery* query, const mnavFlightVolume* volume, mnavPos3 a, mnavPos3 b,
-                        const mnavFlightPath* once, int32_t nodes)
+                        const mnavFlightPath* once, int32_t nodes, const mnavSearchLimits* then)
 {
     static mnavPos3 whole[2 * 32768 + 2];
     memcpy(whole, once->points, (size_t)once->pointCount * sizeof(mnavPos3));
     mnavFlightPath sliced;
     bool ended = false;
     Expect(mnavQuery_BeginFlightPath(query, volume, a, b) == mnav_success);
+    if (then != nullptr)
+    {
+        Expect(mnavQuery_SetSearchLimits(query, *then) == mnav_success);
+    }
     while (!ended)
     {
         Expect(mnavQuery_ContinueFlightPath(query, volume, nodes, &ended) == mnav_success);
@@ -331,7 +338,7 @@ static void CheckPath(mnavQuery* query, const mnavFlightVolume* volume, mnavPos3
 {
     mnavFlightPath path;
     Expect(mnavQuery_FindFlightPath(query, volume, a, b, &path) == mnav_success);
-    CheckSlices(query, volume, a, b, &path, slice);
+    CheckSlices(query, volume, a, b, &path, slice, nullptr);
     Expect(mnavQuery_FindFlightPath(query, volume, a, b, &path) == mnav_success);
     int32_t va[3];
     int32_t vb[3];
@@ -403,6 +410,21 @@ static void CheckRaycast(const mnavFlightVolume* volume, mnavPos3 a, mnavPos3 b)
     }
 }
 
+// Under tighter bounds, a search gives what a sliced search begun under
+// them gives, though the full limits are set again as it runs.
+static void CheckBounded(mnavQuery* query, const mnavFlightVolume* volume, mnavPos3 a, mnavPos3 b,
+                         int32_t k)
+{
+    static const mnavSearchLimits tight[4] = {{1, 1000.0f}, {8, 6.0f}, {40, 1000.0f}, {300, 20.0f}};
+    mnavSearchLimits full = mnavQuery_GetSearchLimits(query);
+    Expect(mnavQuery_SetSearchLimits(query, tight[k]) == mnav_success);
+    mnavFlightPath path;
+    Expect(mnavQuery_FindFlightPath(query, volume, a, b, &path) == mnav_success);
+    CheckSlices(query, volume, a, b, &path, 3, &full);
+    mnavSearchLimits after = mnavQuery_GetSearchLimits(query);
+    Expect(after.nodes == full.nodes && after.pathLength == full.pathLength);
+}
+
 static void CheckNearest(const mnavFlightVolume* volume, mnavPos3 p, float radius)
 {
     mnavPos3 nearest = p;
@@ -453,6 +475,7 @@ static void Query(const uint8_t* data, size_t size)
         mnavPos3 b = Point(&in);
         static const int32_t slices[4] = {1, 2, 5, 64};
         CheckPath(query, volume, a, b, slices[k]);
+        CheckBounded(query, volume, a, b, k);
         CheckRaycast(volume, a, b);
         CheckNearest(volume, a, (float)(Next(&in) % 16) * 0.5f);
     }

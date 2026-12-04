@@ -5,7 +5,8 @@
 // on the test world with one tile left unloaded and a link: paths, A* and
 // exact, walls, points, boxes and radii from a range around the world or
 // raw bits, polygon ids found or made up, filters with costs out of range,
-// seeds, budgets, corridors, grids with paths and flow fields over them,
+// seeds, budgets, search bounds set between and within searches, corridors,
+// grids with paths and flow fields over them,
 // and graphs with paths over them. Each query must end in a typed status, give finite results when
 // it succeeds, and keep its counts within its limits; the query contexts give back all they took.
 
@@ -212,6 +213,35 @@ static mnavQueryFilter Filter(Reader* r)
     return filter;
 }
 
+// The context's full limits, which each input starts from.
+static const mnavSearchLimits s_full = {512, 1000.0f};
+
+// Search bounds: within the context's limits, now and then out of range
+// or raw bits. A refused call leaves the bounds as they were.
+static void Bounds(Reader* r)
+{
+    uint8_t pick = Byte(r);
+    mnavSearchLimits bounds = {1 + (int32_t)(Byte(r) % 128) * 4, (float)(1 + Byte(r)) * 4.0f};
+    if (pick % 8 == 0)
+    {
+        bounds.nodes = (int32_t)(Byte(r) | (uint32_t)Byte(r) << 8) - 1024;
+    }
+    if (pick % 8 == 1)
+    {
+        bounds.pathLength = (float)Raw(r);
+    }
+    mnavSearchLimits before = mnavQuery_GetSearchLimits(s_query);
+    mnavResult result = mnavQuery_SetSearchLimits(s_query, bounds);
+    bool within = bounds.nodes >= 1 && bounds.nodes <= s_full.nodes && bounds.pathLength > 0.0f &&
+                  bounds.pathLength <= s_full.pathLength;
+    Expect(result == (isnan(bounds.pathLength) ? mnav_errorInvalid
+                      : within                 ? mnav_success
+                                               : mnav_errorLimit));
+    mnavSearchLimits after = mnavQuery_GetSearchLimits(s_query);
+    mnavSearchLimits kept = result == mnav_success ? bounds : before;
+    Expect(after.nodes == kept.nodes && after.pathLength == kept.pathLength);
+}
+
 static void CheckPath(mnavResult result, const mnavPath* path)
 {
     Expect(Typed(result));
@@ -250,6 +280,11 @@ static void FindPath(Reader* r, const mnavQueryFilter* filter, bool sliced)
     ExpectRange(finite, past, result);
     Expect(Typed(result));
     int32_t budget = 1 + Byte(r) % 64;
+    if (budget % 4 == 0)
+    {
+        // New bounds mid-search, which the search begun leaves alone.
+        Bounds(r);
+    }
     bool ended = false;
     for (int32_t k = 0; k < 64 && result == mnav_success && !ended; ++k)
     {
@@ -642,10 +677,11 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         Load();
     }
     Reader r = {data, size, 0};
+    Expect(mnavQuery_SetSearchLimits(s_query, s_full) == mnav_success);
     mnavQueryFilter filter = Filter(&r);
     for (int32_t n = 0; n < 24 && r.at < r.size; ++n)
     {
-        uint8_t op = Byte(&r) % 12;
+        uint8_t op = Byte(&r) % 13;
         bool none = Byte(&r) % 8 == 0;
         const mnavQueryFilter* f = none ? nullptr : &filter;
         if (op < 2)
@@ -668,9 +704,13 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
         {
             Grid(&r, f);
         }
-        else
+        else if (op == 11)
         {
             Graph(&r, f);
+        }
+        else
+        {
+            Bounds(&r);
         }
     }
     Expect(s_held == s_baseline);
