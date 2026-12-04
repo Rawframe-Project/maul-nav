@@ -4,7 +4,8 @@
 // Fuzzes the exact shortest-path search against the A* search:
 // two tiles of 5 m squares on a 4 by 4 grid each, meeting at the tiles'
 // border, some of another area, joined by up to two off-mesh links, read
-// from the bytes; then pairs of points on them. Where the A* search finds
+// from the bytes, under a filter that weighs their kind by a factor from
+// 0.25 to 4; then pairs of points on them. Where the A* search finds
 // a way the exact search must find one, never dearer than the A* path as
 // walked; where it finds none, neither may the exact search; and no turn
 // of the exact path may be cut short by a raycast from the point before it
@@ -91,6 +92,8 @@ typedef struct Layout
     HandSquare squares[2][HAND_SQUARES];
     int32_t counts[2];
     float linkCosts[8];
+    // The filter's factor for the links' kind.
+    float factor;
 } Layout;
 
 static mnavPos3 AnyPoint(Reader* r, const Layout* layout)
@@ -123,7 +126,7 @@ static double Flat(mnavPos3 a, mnavPos3 b)
 }
 
 // A path's cost as walked: its legs on the ground at a cost of 1, each
-// link crossed at its own cost.
+// link crossed at its own cost times its kind's factor.
 static double Walked(const mnavPath* path, const Layout* layout)
 {
     double cost = 0.0;
@@ -131,7 +134,8 @@ static double Walked(const mnavPath* path, const Layout* layout)
     for (int32_t i = 1; i < path->pointCount; ++i)
     {
         bool link = next < path->linkCount && path->links[next].point == i - 1;
-        cost += link ? (double)layout->linkCosts[path->links[next].link.slot % 8]
+        cost += link ? (double)layout->linkCosts[path->links[next].link.slot % 8] *
+                           (double)layout->factor
                      : Flat(path->points[i - 1], path->points[i]);
         next += link ? 1 : 0;
     }
@@ -245,7 +249,11 @@ int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     mnavQuery* query = nullptr;
     Expect(mnavCreateQuery(&queryDef, &query) == mnav_success);
     mnavQueryFilter filter = mnavDefaultQueryFilter();
-    filter.areas &= Byte(&r) % 4 == 0 ? ~((uint64_t)1 << 2) : ~(uint64_t)0;
+    uint8_t pick = Byte(&r);
+    filter.areas &= pick % 4 == 0 ? ~((uint64_t)1 << 2) : ~(uint64_t)0;
+    // The high bits weigh the links' kind, 1 at 3.
+    layout.factor = 0.25f * (float)(1 + (pick >> 4));
+    filter.kindCosts[mnav_linkJump] = layout.factor;
     for (int32_t i = 0; i < PAIRS && r.at < r.size; ++i)
     {
         mnavPos3 p = AnyPoint(&r, &layout);
