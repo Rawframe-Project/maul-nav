@@ -400,6 +400,22 @@ static void TestFiltersAreChecked(void)
     CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
               mnav_success,
           "an entering cost at its bound");
+    // The link factors come last, each kind's in order.
+    filter.kindCosts[3] = NAN;
+    filter.enterCosts[2] = -1.0f;
+    CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
+              mnav_errorLimit,
+          "an entering cost out of range before a NaN link factor");
+    filter.enterCosts[2] = 0.0f;
+    filter.kindCosts[2] = 0.0f;
+    CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
+              mnav_errorLimit,
+          "a link factor out of range before a NaN one");
+    filter.kindCosts[2] = MNAV_MIN_AREA_COST;
+    filter.kindCosts[3] = MNAV_MAX_AREA_COST;
+    CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
+              mnav_success,
+          "link factors at the ends of the range");
     filter = (mnavQueryFilter){0};
     CHECK(mnavNavmesh_FindNearest(navmesh, a.point, (mnavVec3){1, 1, 1}, &filter, &n) ==
                   mnav_errorInvalid &&
@@ -574,6 +590,19 @@ static void TestEveryCallChecksItsFilter(void)
     filter.enterCosts[5] = (float)NAN;
     CHECK(Refusing(&c, &filter, mnav_errorInvalid) == 0,
           "a NaN entering cost: invalid, in every call");
+    filter = mnavDefaultQueryFilter();
+    filter.kindCosts[40] = 0.0f;
+    CHECK(Refusing(&c, &filter, mnav_errorLimit) == 0,
+          "a link factor of 0: past the bound, in every call");
+    filter.kindCosts[40] = MNAV_MAX_AREA_COST * 2.0f;
+    CHECK(Refusing(&c, &filter, mnav_errorLimit) == 0,
+          "a link factor too dear: past the bound, in every call");
+    filter.kindCosts[40] = (float)INFINITY;
+    CHECK(Refusing(&c, &filter, mnav_errorLimit) == 0,
+          "an infinite link factor: past the bound, in every call");
+    filter.kindCosts[40] = (float)NAN;
+    CHECK(Refusing(&c, &filter, mnav_errorInvalid) == 0,
+          "a NaN link factor: invalid, in every call");
     filter = (mnavQueryFilter){0};
     CHECK(Refusing(&c, &filter, mnav_errorInvalid) == 0,
           "not from the default: invalid, in every call");

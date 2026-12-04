@@ -183,7 +183,7 @@ static mnavPolygonId Id(Reader* r)
 }
 
 // A filter: the default, or with some areas left out, some kinds barred
-// and some costs changed, now and then out of range.
+// and some costs and link factors changed, now and then out of range.
 static mnavQueryFilter Filter(Reader* r)
 {
     mnavQueryFilter filter = mnavDefaultQueryFilter();
@@ -200,6 +200,13 @@ static mnavQueryFilter Filter(Reader* r)
             // An entering cost, now and then raw bits.
             uint8_t area = (uint8_t)(1 + Byte(r) % 3);
             filter.enterCosts[area] = pick % 64 == 4 ? (float)Raw(r) : (float)(Byte(r) % 8) * 0.5f;
+        }
+        if (pick % 8 == 0)
+        {
+            // A link kind's factor, now and then raw bits.
+            uint8_t kind = (uint8_t)(Byte(r) % 8);
+            filter.kindCosts[kind] =
+                pick % 64 == 0 ? (float)Raw(r) : 0.25f + (float)(Byte(r) % 8) * 0.5f;
         }
     }
     return filter;

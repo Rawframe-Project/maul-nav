@@ -212,6 +212,18 @@ static void TestLinks(mnavNavFlow* field, mnavNavmesh* navmesh)
                       Distance(state.end, landing.cost == 0.0 ? landing.left : Middle(&landing)) +
                       1.0,
           "the link's cost added");
+    // A filter weighing teleports 4 times: the same way, at 4.
+    mnavQueryFilter dear = mnavDefaultQueryFilter();
+    dear.kindCosts[mnav_linkTeleport] = 4.0f;
+    CHECK(mnavNavFlow_Build(field, navmesh, &goal, 1, &dear) == mnav_success &&
+              mnavNavFlow_GetFlow(field, navmesh, far.polygon, &f) == mnav_success &&
+              mnavNavFlow_GetFlow(field, navmesh, f.next, &landing) == mnav_success &&
+              f.link.slot == link.slot &&
+              f.cost ==
+                  landing.cost +
+                      Distance(state.end, landing.cost == 0.0 ? landing.left : Middle(&landing)) +
+                      4.0,
+          "the link's cost times its kind's factor");
     // Toward the far corner, the link is never taken backward: the way is
     // the one a filter barring it gives.
     mnavQueryFilter barred = mnavDefaultQueryFilter();

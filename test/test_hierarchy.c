@@ -322,6 +322,31 @@ static void TestLinksBetweenClusters(void)
     CHECK(mnavHierarchy_Build(hierarchy, query, navmesh, &walkers, &after) == mnav_success &&
               after.transitionCount == before.transitionCount,
           "no transition for a kind not crossed");
+    // Weighed by its kind's factor: at 10 times its cost the link is still
+    // the way, at the plain search's cost; at 1000 times it is dearer than
+    // the walk round, which both take, the hierarchy's within 1% of the
+    // plain search's (given the default 8192 nodes, enough for the walk and
+    // small enough for the wasm cell's fixed memory), as its ways between
+    // clusters are close to the shortest, not exact.
+    mnavQuery* wide = Query(8192);
+    const float factors[2] = {10.0f, 1000.0f};
+    for (int32_t i = 0; i < 2; ++i)
+    {
+        mnavQueryFilter weighed = mnavDefaultQueryFilter();
+        weighed.kindCosts[0] = factors[i];
+        mnavPath plain;
+        CHECK(mnavHierarchy_Build(hierarchy, query, navmesh, &weighed, nullptr) == mnav_success &&
+                  mnavQuery_FindHierarchicalPath(query, hierarchy, navmesh, a.polygon, a.point,
+                                                 b.polygon, b.point, &path) == mnav_success &&
+                  mnavQuery_FindPath(wide, navmesh, a.polygon, a.point, b.polygon, b.point,
+                                     &weighed, &plain) == mnav_success,
+              "weighed and searched");
+        CHECK(plain.end == mnav_pathFound && path.end == mnav_pathFound &&
+                  plain.linkCount == path.linkCount && path.linkCount == (i == 0 ? 1 : 0) &&
+                  fabs(plain.cost - path.cost) <= (i == 0 ? 1e-9 : 0.01) * plain.cost,
+              "the hierarchy weighs the link as the plain search does");
+    }
+    mnavDestroyQuery(wide);
     mnavDestroyHierarchy(hierarchy);
     mnavDestroyQuery(query);
     mnavDestroyNavmesh(navmesh);

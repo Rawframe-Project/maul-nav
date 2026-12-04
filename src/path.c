@@ -390,7 +390,7 @@ static void ExpandArrivals(mnavSearch* s, int32_t n)
                    .low = arrival.link * 2 + (arrival.reverse ? 1 : 0)};
         mnavPos3 landing = arrival.reverse ? state->start : state->end;
         mnavPos3 from = arrival.reverse ? state->end : state->start;
-        Open(s, n, &key, landing, from, (double)link->def.cost);
+        Open(s, n, &key, landing, from, mnavLinkCost(s->filter, link->def.kind, link->def.cost));
     }
 }
 
@@ -425,7 +425,8 @@ static void ExpandOffMesh(mnavSearch* s, int32_t n)
                    .tag = MNAV_TAG_OFFMESH,
                    .low = attachment.link * 2 + (attachment.reverse ? 1 : 0)};
         Open(s, n, &key, attachment.reverse ? state->end : state->start,
-             attachment.reverse ? state->start : state->end, (double)link->def.cost);
+             attachment.reverse ? state->start : state->end,
+             mnavLinkCost(s->filter, link->def.kind, link->def.cost));
     }
 }
 
@@ -477,7 +478,8 @@ MNAV_NODISCARD static bool Nearer(const mnavQuery* query, int32_t a, int32_t b)
 }
 
 // The heuristic's scale: the cheapest included area's cost, or less for
-// a kind of link the filter crosses that costs less per meter.
+// a kind of link the filter crosses that costs less per meter, its
+// cheapest link's cost per meter times the kind's factor.
 double mnavHeuristicScale(const mnavNavmesh* navmesh, const mnavQueryFilter* filter)
 {
     double scale = mnavCheapest(filter);
@@ -485,7 +487,7 @@ double mnavHeuristicScale(const mnavNavmesh* navmesh, const mnavQueryFilter* fil
     uint64_t kinds = navmesh->linkKinds & filter->kinds;
     for (int32_t k = 0; kinds != 0 && k < MNAV_LINK_KINDS; ++k)
     {
-        double perMeter = navmesh->costPerMeter[k];
+        double perMeter = navmesh->costPerMeter[k] * (double)filter->kindCosts[k];
         scale = ((kinds >> k) & 1u) != 0 && perMeter < scale ? perMeter : scale;
     }
     return scale;
