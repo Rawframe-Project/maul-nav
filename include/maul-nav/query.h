@@ -1149,8 +1149,9 @@ extern "C"
     /// area the filter includes costs the same and none costs anything to
     /// enter, the search is jump point search, else A*
     /// with the octile distance; on 4 it is A* with the Manhattan
-    /// distance. Each keeps the context's node limit and path length, and
-    /// ends as mnavQuery_FindPath does, with the path to the cell nearest
+    /// distance. Each keeps the context's search limits
+    /// (mnavQuery_SetSearchLimits), nodes and path length, and ends as
+    /// mnavQuery_FindPath does, with the path to the cell nearest
     /// the end when the end is not reached. A grid search ends any sliced
     /// search.
     ///
