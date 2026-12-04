@@ -451,7 +451,7 @@ static mnavGraph* s_graph;
 
 enum
 {
-    FILTER_CALLS = 25
+    FILTER_CALLS = 27
 };
 
 // Calls every call that takes a filter with this one and counts those
@@ -483,6 +483,9 @@ static int32_t Refusing(const Callees* c, const mnavQueryFilter* f, mnavResult w
     int32_t count = 0;
     mnavGridPath gridPath;
     mnavGraphPath graphPath;
+    mnavCorners corners;
+    mnavAreaRun runs[4];
+    int32_t runCount = 0;
     const mnavNavFlowGoal goal = {b.polygon, b.point};
     const mnavCell cells[2] = {{0, 0}, {3, 3}};
     const mnavResult got[FILTER_CALLS] = {
@@ -501,6 +504,9 @@ static int32_t Refusing(const Callees* c, const mnavQueryFilter* f, mnavResult w
         mnavQuery_MoveCorridorTarget(query, corridor, navmesh, a.point, f, &move),
         mnavQuery_ShortcutCorridor(query, corridor, navmesh, b.point, f, &shortened),
         mnavQuery_ReplanCorridor(query, corridor, navmesh, box, f, &path),
+        mnavQuery_FindCorridorCornersFiltered(query, corridor, navmesh, f, &corners),
+        mnavQuery_FindCorridorAreasFiltered(query, corridor, navmesh, f, &corners, runs, 4,
+                                            &runCount),
         mnavQuery_FindWallDistance(query, navmesh, a.polygon, a.point, 5.0, f, &wall),
         mnavQuery_FindWalls(query, navmesh, a.polygon, a.point, 5.0, f, walls, 4, &wallsFound),
         mnavQuery_FindRandomPointAround(query, navmesh, a.polygon, a.point, 5.0, 7, f, &point),
