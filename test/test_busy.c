@@ -34,7 +34,7 @@ enum
     // Those a clearance test may make: staging a tile and its removal.
     STAGING_CALLS = 2,
     // The calls that take a query context to search with.
-    QUERY_CALLS = 30,
+    QUERY_CALLS = 31,
 };
 
 static mnavLinkDef s_links[LINKS];
@@ -215,6 +215,8 @@ static void CallQuery(mnavQuery* q, const mnavNavmesh* n)
     CALL_WITH_ARRAY(count, links,
                     mnavQuery_GenerateLinks(q, n, nullptr, &(mnavTileRange){0, 0, 0, 0}, nullptr,
                                             s_out.links, 2, &s_out.count));
+    // It has no outputs; the bounds it would set are checked after.
+    Count(mnavQuery_SetSearchLimits(q, (mnavSearchLimits){1, 1.0f}));
     mnavDestroyQuery(q);
     s_reentry.made += 1;
 }
@@ -420,6 +422,7 @@ static void TestClearance(void)
     uint64_t tiles = Tiles(navmesh);
     uint64_t navmeshBefore = mnavNavmesh_GetMisuse(navmesh);
     uint64_t queryBefore = mnavQuery_GetMisuse(query);
+    const mnavSearchLimits bounds = mnavQuery_GetSearchLimits(query);
     int32_t count = 0;
     s_tests = 0;
     s_reenter = true;
@@ -436,6 +439,9 @@ static void TestClearance(void)
     CHECK(mnavNavmesh_GetMisuse(navmesh) - navmeshBefore == NAVMESH_CALLS - STAGING_CALLS &&
               mnavQuery_GetMisuse(query) - queryBefore == QUERY_CALLS,
           "each a misuse, on the object it was made against");
+    const mnavSearchLimits after = mnavQuery_GetSearchLimits(query);
+    CHECK(after.nodes == bounds.nodes && after.pathLength == bounds.pathLength,
+          "the search limits as they were");
     // What was staged waits for the commit: the removal, staged last.
     s_reentry.navmesh = nullptr;
     s_reentry.query = nullptr;
