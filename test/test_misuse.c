@@ -154,6 +154,9 @@ static void TestBakers(void)
                   mnav_errorInvalid &&
               mnavTileCache_GetMisuse(cache) == 1 && mnavBaker_GetMisuse(baker) == 1,
           "no baker counts on the cache");
+    CHECK(mnavBaker_BakeTileCached(nullptr, cache, nullptr, 0, 0, nullptr) == mnav_errorInvalid &&
+              mnavTileCache_GetMisuse(cache) == 2,
+          "no baker and no input count on the cache");
     mnavDestroyTileCache(cache);
     mnavDestroyBaker(baker);
     mnavFlightDef flight = mnavDefaultFlightDef();

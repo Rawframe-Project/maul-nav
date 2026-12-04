@@ -305,10 +305,19 @@ static void TestRefusals(mnavBaker* baker, mnavTileCache* cache)
     const mnavBakeInput input = {&world, 1, nullptr, 0, nullptr, 0, nullptr};
     mnavBakeReport cached;
     CHECK(mnavBaker_BakeTileCached(baker, cache, &input, 0, 0, &cached) == mnav_success, "cached");
-    CHECK(mnavBaker_BakeTileCached(baker, nullptr, &input, 0, 0, nullptr) == mnav_errorInvalid &&
-              mnavBaker_BakeTileCached(baker, cache, nullptr, 0, 0, nullptr) == mnav_errorInvalid &&
+    CHECK(mnavBaker_BakeTileCached(baker, nullptr, &input, 0, 0, nullptr) == mnav_errorInvalid,
+          "no cache refused");
+    Rebuilt(baker, cache, 0, nullptr, 0, mnav_success);
+    // A NULL argument is a failure like any other: the tile's entry goes.
+    CHECK(mnavBaker_BakeTileCached(baker, cache, nullptr, 0, 0, nullptr) == mnav_errorInvalid,
+          "no input refused");
+    Rebuilt(baker, cache, 0, nullptr, 0, mnav_errorNotLoaded);
+    CHECK(mnavBaker_BakeTileCached(baker, cache, &input, 0, 0, nullptr) == mnav_success &&
               mnavBaker_BakeTileCached(nullptr, cache, &input, 0, 0, nullptr) == mnav_errorInvalid,
-          "a cached bake of NULL arguments refused");
+          "no baker refused");
+    Rebuilt(baker, cache, 0, nullptr, 0, mnav_errorNotLoaded);
+    CHECK(mnavBaker_BakeTileCached(baker, cache, &input, 0, 0, &cached) == mnav_success,
+          "cached again");
     Rebuilt(baker, cache, 5, nullptr, 0, mnav_errorNotLoaded);
     CHECK(mnavBaker_RebuildTile(nullptr, cache, 0, 0, nullptr, 0, nullptr) == mnav_errorInvalid,
           "no baker");
