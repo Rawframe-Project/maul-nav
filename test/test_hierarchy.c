@@ -325,9 +325,10 @@ static void TestLinksBetweenClusters(void)
     // Weighed by its kind's factor: at 10 times its cost the link is still
     // the way, at the plain search's cost; at 1000 times it is dearer than
     // the walk round, which both take, the hierarchy's within 1% of the
-    // plain search's (given nodes enough for the walk), as its ways between
+    // plain search's (given the default 8192 nodes, enough for the walk and
+    // small enough for the wasm cell's fixed memory), as its ways between
     // clusters are close to the shortest, not exact.
-    mnavQuery* wide = Query(65536);
+    mnavQuery* wide = Query(8192);
     const float factors[2] = {10.0f, 1000.0f};
     for (int32_t i = 0; i < 2; ++i)
     {
