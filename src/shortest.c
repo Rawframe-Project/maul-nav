@@ -226,7 +226,7 @@ static void Open(Shortest* s, int32_t parent, mnavSearchNode made, double ahead)
     {
         return;
     }
-    if (query->nodeCount == query->limits.nodes)
+    if (query->nodeCount == query->bounds.nodes)
     {
         s->outOfNodes = true;
         return;
@@ -850,7 +850,7 @@ static mnavResult Begin(Shortest* s, const mnavQueryFilter* filter, mnavPolygonI
     s->scale = mnavHeuristicScale(s->navmesh, s->filter);
     s->endSlot = (int32_t)endPolygon.slot - 1;
     s->endPolygon = (int32_t)endPolygon.polygon;
-    s->limit = (double)query->limits.pathLength;
+    s->limit = (double)query->bounds.pathLength;
     mnavClearTable(query);
     s->made = query->madeTable;
     memset(s->made, 0xFF, ((size_t)query->tableMask + 1) * sizeof(int32_t));
@@ -924,7 +924,7 @@ static MNAV_NOINLINE mnavResult FindShortestPathWork(mnavQuery* query, const mna
     // uses the nodes, never the path written.
     mnavPathEnd reach = mnav_pathOutOfNodes;
     if (ending == mnav_pathOutOfNodes &&
-        mnavCheckReachableWork(query, navmesh, filter, startPolygon, start, endPolygon, end,
+        mnavCheckReachableWork(query, navmesh, filter, startPolygon, start, endPolygon, end, true,
                                &reach) == mnav_success &&
         reach != mnav_pathFound && reach != mnav_pathOutOfNodes)
     {

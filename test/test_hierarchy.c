@@ -275,6 +275,47 @@ static void TestRandomPairs(void)
     mnavDestroyNavmesh(navmesh);
 }
 
+static void TestSearchLimitsLeaveTheHierarchyAlone(void)
+{
+    // A context's search limits bound the paths a host asks for, not the
+    // searches a hierarchy makes for itself: a build, an update and a
+    // hierarchical path under the tightest bounds are those made without.
+    mnavNavmesh* navmesh = Load(false);
+    mnavQuery* query = Query(1024);
+    mnavHierarchy* hierarchy = Hierarchy(2);
+    mnavHierarchyReport full;
+    mnavHierarchyReport tight;
+    mnavNearest a = On(navmesh, 40.0, 30.0);
+    mnavNearest b = On(navmesh, 40.0, 110.0);
+    mnavPath before;
+    mnavPath after;
+    CHECK(mnavHierarchy_Build(hierarchy, query, navmesh, nullptr, &full) == mnav_success &&
+              mnavQuery_FindHierarchicalPath(query, hierarchy, navmesh, a.polygon, a.point,
+                                             b.polygon, b.point, &before) == mnav_success &&
+              before.end == mnav_pathFound,
+          "built and searched with the full limits");
+    int32_t points = before.pointCount;
+    double cost = before.cost;
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){1, 0.001f}) == mnav_success &&
+              mnavHierarchy_Build(hierarchy, query, navmesh, nullptr, &tight) == mnav_success &&
+              tight.transitionCount == full.transitionCount && tight.edgeCount == full.edgeCount &&
+              tight.searchCount == full.searchCount,
+          "the build: the same transitions, edges and searches");
+    CHECK(mnavHierarchy_Update(hierarchy, query, navmesh, &tight) == mnav_success, "an update");
+    CHECK(mnavQuery_FindHierarchicalPath(query, hierarchy, navmesh, a.polygon, a.point, b.polygon,
+                                         b.point, &after) == mnav_success &&
+              after.end == mnav_pathFound && after.pointCount == points && after.cost == cost,
+          "the hierarchical path: the same");
+    mnavPath plain;
+    CHECK(mnavQuery_FindPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, nullptr,
+                             &plain) == mnav_success &&
+              plain.end == mnav_pathTooLong,
+          "while a plain search keeps the bounds");
+    mnavDestroyHierarchy(hierarchy);
+    mnavDestroyQuery(query);
+    mnavDestroyNavmesh(navmesh);
+}
+
 static void TestLinksBetweenClusters(void)
 {
     // A link over the wall at z = 60, from one cluster into the next: the
@@ -1217,6 +1258,7 @@ int main(int argc, char** argv)
     TestLoadOrder();
     TestStaleAndFallbacks();
     TestLimitsAndChecks();
+    TestSearchLimitsLeaveTheHierarchyAlone();
     TestLinksBetweenClusters();
     TestOneWayLinkInTheEndCluster();
     TestEnteringCostsAcrossClusters();

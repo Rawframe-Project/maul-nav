@@ -201,6 +201,98 @@ static void TestLimitsEndTheSearch(void)
     mnavDestroyNavmesh(navmesh);
 }
 
+static bool SameLimits(mnavSearchLimits a, int32_t nodes, float pathLength)
+{
+    return a.nodes == nodes && a.pathLength == pathLength;
+}
+
+static void TestSearchLimitsBoundEachSearch(void)
+{
+    // One context of 8192 nodes and 1000 m searches as a context made with
+    // the bounds it is given, and as before once they are restored.
+    mnavNavmesh* navmesh = LoadAll();
+    mnavNearest a = On(navmesh, 2.0, 0.0, 2.0);
+    mnavNearest b = On(navmesh, 62.0, 0.0, 62.0);
+    mnavQuery* query = MakeQuery(8192, 1000.0f);
+    CHECK(SameLimits(mnavQuery_GetSearchLimits(query), 8192, 1000.0f),
+          "a new context: its full limits");
+    // Across the world takes 18 nodes (TestSearchWorkIsPinned).
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){17, 1000.0f}) == mnav_success &&
+              Search(query, navmesh, a, b).end == mnav_pathOutOfNodes,
+          "17 nodes: out of nodes");
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){18, 1000.0f}) == mnav_success &&
+              Search(query, navmesh, a, b).end == mnav_pathFound,
+          "18: found");
+    // Out of nodes as a context made with 6, corridor and all.
+    mnavQuery* six = MakeQuery(6, 1000.0f);
+    mnavPath made = Search(six, navmesh, a, b);
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){6, 1000.0f}) == mnav_success,
+          "bounded to 6");
+    mnavPath bounded = Search(query, navmesh, a, b);
+    CHECK(bounded.end == mnav_pathOutOfNodes && bounded.polygonCount == made.polygonCount &&
+              memcmp(bounded.polygons, made.polygons,
+                     (size_t)made.polygonCount * sizeof(mnavPolygonId)) == 0 &&
+              bounded.cost == made.cost,
+          "the corridor of a context made with 6");
+    mnavPathEnd reach = mnav_pathFound;
+    CHECK(mnavQuery_CheckReachable(query, navmesh, a.polygon, a.point, b.polygon, b.point, nullptr,
+                                   &reach) == mnav_success &&
+              reach == mnav_pathOutOfNodes,
+          "reachability bounded too");
+    // A sliced search keeps the bounds it began with.
+    bool ended = false;
+    mnavPath sliced = {0};
+    CHECK(mnavQuery_BeginPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, nullptr) ==
+                  mnav_success &&
+              mnavQuery_SetSearchLimits(query, (mnavSearchLimits){8192, 1000.0f}) == mnav_success &&
+              mnavQuery_ContinuePath(query, navmesh, 1000, &ended) == mnav_success && ended &&
+              mnavQuery_FinishPath(query, navmesh, &sliced) == mnav_success &&
+              sliced.end == mnav_pathOutOfNodes,
+          "a sliced search: the bounds it began with");
+    mnavDestroyQuery(six);
+    // Past the length as a context made with 40 m; the exact search too.
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){8192, 40.0f}) == mnav_success &&
+              Search(query, navmesh, a, b).end == mnav_pathTooLong,
+          "40 m: past the length");
+    mnavPath shortest = {0};
+    CHECK(mnavQuery_FindShortestPath(query, navmesh, a.polygon, a.point, b.polygon, b.point,
+                                     nullptr, &shortest) == mnav_success &&
+              shortest.end == mnav_pathTooLong,
+          "the exact search: past the length");
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){8192, 1000.0f}) == mnav_success &&
+              Search(query, navmesh, a, b).end == mnav_pathFound &&
+              mnavQuery_FindShortestPath(query, navmesh, a.polygon, a.point, b.polygon, b.point,
+                                         nullptr, &shortest) == mnav_success &&
+              shortest.end == mnav_pathFound,
+          "restored: found again");
+    // Refused, leaving the bounds as they were.
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){100, 50.0f}) == mnav_success,
+          "100 nodes, 50 m");
+    uint64_t misuse = mnavQuery_GetMisuse(query);
+    CHECK(
+        mnavQuery_SetSearchLimits(query, (mnavSearchLimits){0, 50.0f}) == mnav_errorLimit &&
+            mnavQuery_SetSearchLimits(query, (mnavSearchLimits){8193, 50.0f}) == mnav_errorLimit &&
+            mnavQuery_SetSearchLimits(query, (mnavSearchLimits){100, 0.0f}) == mnav_errorLimit &&
+            mnavQuery_SetSearchLimits(query, (mnavSearchLimits){100, -1.0f}) == mnav_errorLimit &&
+            mnavQuery_SetSearchLimits(query, (mnavSearchLimits){100, 1000.5f}) == mnav_errorLimit &&
+            mnavQuery_SetSearchLimits(query, (mnavSearchLimits){100, INFINITY}) ==
+                mnav_errorLimit &&
+            mnavQuery_GetMisuse(query) == misuse,
+        "out of range: mnav_errorLimit, no misuse");
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){100, NAN}) == mnav_errorInvalid &&
+              mnavQuery_GetMisuse(query) == misuse + 1,
+          "NaN: invalid, one misuse");
+    CHECK(SameLimits(mnavQuery_GetSearchLimits(query), 100, 50.0f), "the bounds kept");
+    CHECK(mnavQuery_SetSearchLimits(nullptr, (mnavSearchLimits){1, 1.0f}) == mnav_errorInvalid &&
+              SameLimits(mnavQuery_GetSearchLimits(nullptr), 0, 0.0f),
+          "no context");
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){8192, 1000.0f}) == mnav_success &&
+              SameLimits(mnavQuery_GetSearchLimits(query), 8192, 1000.0f),
+          "the ends of the range");
+    mnavDestroyQuery(query);
+    mnavDestroyNavmesh(navmesh);
+}
+
 // The fewest nodes with which a search reaches its end.
 static int32_t FewestNodes(const mnavNavmesh* navmesh, mnavNearest a, mnavNearest b)
 {
@@ -535,6 +627,7 @@ int main(void)
     TestAcrossTheWorld();
     TestLimitsEndTheSearch();
     TestSearchWorkIsPinned();
+    TestSearchLimitsBoundEachSearch();
     TestUnloadedPlacesAreNamed();
     TestUnreachableIsNone();
     TestIdsAreChecked();

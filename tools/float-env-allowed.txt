@@ -15,6 +15,7 @@ reads or copies stored integers and bytes:
     mnavTileCache_GetBytes
     mnavNavmesh_GetMisuse
     mnavQuery_GetMisuse
+    mnavQuery_GetSearchLimits
     mnavBaker_GetMisuse
     mnavTileIndex_GetMisuse
     mnavTileCache_GetMisuse
