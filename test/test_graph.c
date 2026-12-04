@@ -269,6 +269,17 @@ static void TestLimitsAndEnds(void)
               path.end == mnav_pathFound && path.length == 5.0,
           "a path as long as the limit");
     mnavDestroyQuery(query);
+    // A context's search limits bound it as its own limits do.
+    query = MakeQuery(64, 1000.0f);
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){4, 1000.0f}) == mnav_success &&
+              mnavQuery_FindGraphPath(query, graph, 0, 9, nullptr, &path) == mnav_success &&
+              path.end == mnav_pathOutOfNodes && path.pointCount == 4 && path.points[3] == 3,
+          "bounded to 4 nodes");
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){64, 5.0f}) == mnav_success &&
+              mnavQuery_FindGraphPath(query, graph, 0, 9, nullptr, &path) == mnav_success &&
+              path.end == mnav_pathTooLong && path.pointCount == 1,
+          "bounded to 5 m");
+    mnavDestroyQuery(query);
     query = MakeQuery(64, 1000.0f);
     CHECK(mnavQuery_FindGraphPath(query, graph, 10, 9, nullptr, &path) == mnav_success &&
               path.end == mnav_pathNone && path.pointCount == 1 && path.points[0] == 10,

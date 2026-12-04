@@ -221,6 +221,17 @@ extern "C"
         int32_t transitions;
     } mnavQueryLimits;
 
+    // Tighter bounds a context's path searches keep, within the limits it
+    // was made with (mnavQuery_SetSearchLimits).
+    typedef struct mnavSearchLimits
+    {
+        // Nodes one search may open, 1 to the context's limits.nodes.
+        int32_t nodes;
+        // The longest path searched, in meters, more than 0 and at most
+        // the context's limits.pathLength.
+        float pathLength;
+    } mnavSearchLimits;
+
     // How a query context is made. Build it with mnavDefaultQueryDef.
     typedef struct mnavQueryDef
     {
@@ -365,6 +376,43 @@ extern "C"
     /// Safe from any thread. It may be read at any time, also while host
     /// code the object runs calls back in.
     MNAV_API uint64_t mnavQuery_GetMisuse(const mnavQuery* query);
+
+    /// Sets the bounds the context's path searches keep from this call on:
+    /// mnavQuery_FindPath, mnavQuery_FindShortestPath, a sliced search
+    /// begun after it (one begun before keeps the bounds it began with),
+    /// mnavQuery_CheckReachable, mnavQuery_ReplanCorridor,
+    /// mnavQuery_FindGridPath, mnavQuery_FindGraphPath and the flight path
+    /// searches. A search held by them ends as one held by the context's
+    /// limits does, mnav_pathOutOfNodes or mnav_pathTooLong, with the way
+    /// to the place nearest the end. A guard that looks only 20 m for the
+    /// player, or a search cut to a frame's budget, shares one context with
+    /// the full searches. The searches the library makes for itself keep
+    /// the context's full limits: a hierarchy's build, update and paths
+    /// (mnavQuery_FindHierarchicalPath), and link generation. A new context
+    /// searches with its full limits. Nothing is allocated.
+    ///
+    /// @param query  The context.
+    /// @param limits The bounds: nodes from 1 to the context's
+    ///               limits.nodes, pathLength more than 0 and at most its
+    ///               limits.pathLength.
+    /// @return `mnav_success`; `mnav_errorInvalid` for a NULL context or a
+    /// NaN path length; `mnav_errorLimit` for a bound out of its range, an
+    /// infinity included, which leaves the bounds as they were. Also
+    /// `mnav_errorBusy` when called back in from host code a call using the
+    /// context runs, one misuse counted.
+    /// @par Thread safety
+    /// Safe from any thread; the context is used by one thread at a time.
+    MNAV_NODISCARD MNAV_API mnavResult mnavQuery_SetSearchLimits(mnavQuery* query,
+                                                                 mnavSearchLimits limits);
+
+    /// Returns the bounds the context's path searches keep.
+    ///
+    /// @param query The context.
+    /// @return The bounds; the context's limits until
+    /// mnavQuery_SetSearchLimits sets others; zeroed for NULL.
+    /// @par Thread safety
+    /// Safe from any thread; the context is used by one thread at a time.
+    MNAV_API mnavSearchLimits mnavQuery_GetSearchLimits(const mnavQuery* query);
 
     /// Searches for a short way from a point on one polygon to a point
     /// on another: A* over the edges between polygons, its

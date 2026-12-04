@@ -202,7 +202,7 @@ static void Reach(Grid* g, int32_t from, int32_t x, int32_t y, double length, do
     int32_t node = q->table[at];
     if (node == MNAV_NO_NODE)
     {
-        if (q->nodeCount == q->limits.nodes)
+        if (q->nodeCount == q->bounds.nodes)
         {
             g->outOfNodes = true;
             return;
@@ -640,7 +640,7 @@ static MNAV_NOINLINE mnavResult FindGridPathWork(mnavQuery* query, const mnavGri
               grid->moves == mnav_gridMovesFour ? 4 : 8,
               Uniform(&query->filter),
               mnavCheapest(&query->filter),
-              (double)query->limits.pathLength,
+              (double)query->bounds.pathLength,
               false,
               false,
               MNAV_NO_NODE,

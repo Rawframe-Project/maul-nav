@@ -1097,6 +1097,23 @@ static void TestLimits(const mnavFlightVolume* volume)
     CHECK(mnavQuery_FindFlightPath(query, volume, start, end, &path) == mnav_success &&
               path.end == mnav_pathTooLong,
           "past the path length limit");
+    // A context's search limits bound it as its own limits do.
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){16384, 1000.0f}) == mnav_errorLimit,
+          "past the context's length");
+    mnavDestroyQuery(query);
+    query = Query(16384, 1000.0f);
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){16, 1000.0f}) == mnav_success &&
+              mnavQuery_FindFlightPath(query, volume, start, end, &path) == mnav_success &&
+              path.end == mnav_pathOutOfNodes,
+          "bounded to 16 nodes");
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){16384, 20.0f}) == mnav_success &&
+              mnavQuery_FindFlightPath(query, volume, start, end, &path) == mnav_success &&
+              path.end == mnav_pathTooLong,
+          "bounded to 20 m");
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){16384, 1000.0f}) == mnav_success &&
+              mnavQuery_FindFlightPath(query, volume, start, end, &path) == mnav_success &&
+              path.end == mnav_pathFound,
+          "restored: found");
     mnavDestroyQuery(query);
 }
 

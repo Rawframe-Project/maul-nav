@@ -189,6 +189,19 @@ static void TestLimitsAndEnds(void)
               path.end == mnav_pathOutOfNodes,
           "out of nodes");
     mnavDestroyQuery(query);
+    // A context's search limits bound it as its own limits do.
+    query = MakeQuery(4096, 1000.0f);
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){8, 1000.0f}) == mnav_success &&
+              mnavQuery_FindGridPath(query, &grid, (mnavCell){0, 0}, (mnavCell){39, 0}, &weighted,
+                                     &path) == mnav_success &&
+              path.end == mnav_pathOutOfNodes,
+          "bounded to 8 nodes");
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){4096, 5.0f}) == mnav_success &&
+              mnavQuery_FindGridPath(query, &grid, (mnavCell){0, 0}, (mnavCell){19, 39}, nullptr,
+                                     &path) == mnav_success &&
+              path.end == mnav_pathTooLong && path.cellCount == 1,
+          "bounded to 5 m");
+    mnavDestroyQuery(query);
     query = MakeQuery(4096, 5.0f);
     CHECK(mnavQuery_FindGridPath(query, &grid, (mnavCell){0, 0}, (mnavCell){19, 39}, nullptr,
                                  &path) == mnav_success &&
