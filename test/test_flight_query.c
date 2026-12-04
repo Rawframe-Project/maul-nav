@@ -611,6 +611,14 @@ static void TestCheck(const mnavFlightVolume* volume)
                   mnav_success &&
               step == -1,
           "a path found is clear");
+    // A clear check answers no hit: the hit comes back zeroed.
+    mnavFlightHit hit;
+    memset(&hit, 0x5A, sizeof(hit));
+    const mnavFlightHit noHit = {0};
+    CHECK(mnavFlightVolume_CheckPath(changed, path.points, path.pointCount, &step, &hit) ==
+                  mnav_success &&
+              step == -1 && memcmp(&hit, &noHit, sizeof(hit)) == 0,
+          "a clear check zeroes the hit");
     static mnavPos3 kept[2 * 16384 + 2];
     int32_t count = path.pointCount;
     memcpy(kept, path.points, (size_t)count * sizeof(mnavPos3));
@@ -618,7 +626,6 @@ static void TestCheck(const mnavFlightVolume* volume)
     CHECK(mnavFlightVolume_StageTileRemoval(changed, 32 / s_side, 20 / s_side) == mnav_success &&
               mnavFlightVolume_Commit(changed) == mnav_success,
           "a tile removed");
-    mnavFlightHit hit;
     CHECK(mnavFlightVolume_CheckPath(changed, kept, count, &step, &hit) == mnav_success &&
               step >= 0 && hit.stop == mnav_flightNotLoaded && hit.point.x >= 32.0 &&
               hit.point.x <= 32.0 + s_side,
