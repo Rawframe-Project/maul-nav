@@ -7,15 +7,16 @@ may change the API, the ABI and the tile formats.
 
 ## [1.7.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.1...v1.7.0) (2026-12-04)
 
-This release adds what the engine's navigation reaches first: link
-costs per agent and bounds per search, and fixes grid paths that end
-short of their goal. Until a filter sets link factors or a context sets
-search bounds, every navmesh path, corridor, field and tile is the same
-as 1.6.1's, bit for bit; a grid path under jump point search that does
-not reach its end now ends at the cell nearest the end, as documented,
-rather than at the start. Tiles baked by 1.6.1 still load. The query
-filter grows by one field, so a program built against 1.6.1's headers
-must be rebuilt, as for any minor release.
+This release adds what the engine's navigation reaches first: link costs
+per agent and bounds per search, and fixes grid paths that end short of
+their goal. Until a filter sets link factors or a context sets search
+bounds, every navmesh path, corridor, field and tile is the same as
+1.6.1's, bit for bit; a grid path under jump point search that does not
+reach its end now ends at the cell nearest the end, as documented,
+rather than at the nearest jump point, which was the start alone when
+the search was walled off before any. Tiles baked by 1.6.1 still load.
+The query filter grows by one field, so a program built against 1.6.1's
+headers must be rebuilt, as for any minor release.
 
 ### Added
 
