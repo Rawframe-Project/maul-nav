@@ -50,7 +50,7 @@ The loader reads every byte as hostile: the payload's hash, the fields as the gr
 - Each block is entered at the point of the shared face nearest the point the path comes from, 1/1024 voxel inside the block and 4/1024 in from the face's edges, so that it never sits on a voxel's face or edge, where a line of sight would be ambiguous.
 - A point is in sight of another when the segment crosses no blocked voxel; where it passes an edge or a corner, every voxel it touches counts.
 - A node out of sight of its assumed parent takes the node that reached it; if even that is out of sight, the path bends through the center of that node's block, which the block holds either way. Another closed neighbor in sight that is cheaper wins instead.
-- The search runs in an `mnavQuery` context with its node budget and path length. Sliced, it keeps its state in plain data between slices, and `mnavQuery_FindFlightPath` itself runs as one slice, so slicing cannot change the path. The volume counts its commits, and a search across a commit is stale.
+- The search runs in an `mnavQuery` context within its bounds, nodes and path length. Sliced, it keeps its state in plain data between slices, and `mnavQuery_FindFlightPath` itself runs as one slice, so slicing cannot change the path. The volume counts its commits, and a search across a commit is stale.
 
 On the Warframe 3D benchmark maps, its paths averaged 0.925 to 0.944 of the 26-connected grid's shortest, and it expanded 4 to 7 times fewer nodes than A* through block centers on all maps but the densest, where line of sight dominates.
 
