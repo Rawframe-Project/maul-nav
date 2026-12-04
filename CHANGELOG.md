@@ -5,6 +5,20 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.7.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.1...v1.7.0) (2026-12-04)
+
+
+### Added
+
+* **query:** bound a context's path searches below its limits ([#416](https://github.com/Rawframe-Project/maul-nav/issues/416)) ([5faa08f](https://github.com/Rawframe-Project/maul-nav/commit/5faa08f128c6ab4b39b13108a6571519e193d73a))
+* **query:** stop a grid jump search at the nearest cell it passed ([#414](https://github.com/Rawframe-Project/maul-nav/issues/414)) ([a8200ae](https://github.com/Rawframe-Project/maul-nav/commit/a8200aeb9e967c846c8f86526f46ea0a0c5c1b42))
+* **query:** weigh off-mesh links by kind in the filter ([#415](https://github.com/Rawframe-Project/maul-nav/issues/415)) ([e19e2a8](https://github.com/Rawframe-Project/maul-nav/commit/e19e2a8ec3adcf2d52858d494a31e340ff8e55dd))
+
+
+### Changed
+
+* **bake:** walk columns by row instead of dividing the column index ([#409](https://github.com/Rawframe-Project/maul-nav/issues/409)) ([c589ba5](https://github.com/Rawframe-Project/maul-nav/commit/c589ba5d675f71734b461f5f9562fd358cc68d20))
+
 ## [1.6.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.0...v1.6.1) (2026-11-29)
 
 This release makes path searches and nearest-point queries faster.
