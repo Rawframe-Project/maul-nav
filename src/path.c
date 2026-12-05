@@ -371,6 +371,10 @@ static void ExpandSide(mnavSearch* s, int32_t n, const mnavTile* tile, const mna
 static void ExpandArrivals(mnavSearch* s, int32_t n, const mnavPolygon* polygon)
 {
     const mnavNavmesh* navmesh = s->navmesh;
+    if (navmesh->arrivalCount == 0)
+    {
+        return;
+    }
     const mnavSearchNode* node = &s->query->nodes[n];
     int32_t first = 0;
     int32_t count = mnavAttachmentsTo(navmesh, node->slot, node->polygon, &first);
@@ -408,6 +412,10 @@ static void ExpandOffMesh(mnavSearch* s, int32_t n, const mnavPolygon* polygon)
         return;
     }
     const mnavNavmesh* navmesh = s->navmesh;
+    if (navmesh->attachmentCount == 0)
+    {
+        return;
+    }
     const mnavSearchNode* node = &s->query->nodes[n];
     int32_t first = 0;
     int32_t count = mnavAttachmentsFrom(navmesh, node->slot, node->polygon, &first);
