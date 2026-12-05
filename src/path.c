@@ -205,9 +205,10 @@ typedef struct Key
 
 // Opens the node behind a portal from node from, or, when this way is
 // cheaper, lowers its cost and moves it to this way's point; closed nodes
-// are final.
-static void Open(mnavSearch* s, int32_t from, const Key* key, mnavPos3 a, mnavPos3 b,
-                 double linkCost)
+// are final. crossed is node from's polygon and entered key's, which the
+// callers hold.
+static void Open(mnavSearch* s, int32_t from, const mnavPolygon* crossed, const Key* key,
+                 const mnavPolygon* entered, mnavPos3 a, mnavPos3 b, double linkCost)
 {
     mnavQuery* query = s->query;
     if (s->clusterOf != nullptr && s->clusterOf[key->slot] != s->cluster && !s->beyond)
@@ -225,10 +226,7 @@ static void Open(mnavSearch* s, int32_t from, const Key* key, mnavPos3 a, mnavPo
                    : s->toward              ? Toward(parent->at, a, b, s->end)
                                             : Midpoint(a, b);
     mnavPos3 at = offMesh ? b : via;
-    // The walk lies in the parent's polygon, which is convex.
-    const mnavPolygon* crossed =
-        &s->navmesh->slots[parent->slot].tile->mesh.polygons[parent->polygon];
-    const mnavPolygon* entered = &s->navmesh->slots[key->slot].tile->mesh.polygons[key->polygon];
+    // The walk lies in the parent's polygon, crossed, which is convex.
     double step = Distance(parent->at, via);
     double span = offMesh ? Distance(a, b) : 0.0;
     // A backward search walks the way from its end: the agent steps from
@@ -300,7 +298,7 @@ static void ExpandInner(mnavSearch* s, int32_t n, const mnavTile* tile, const mn
     MNAV_ASSERT(back < other->count && other->vertices[back] == to &&
                 other->vertices[(back + 1) % other->count] == from);
     Key key = {.slot = node->slot, .polygon = next, .tag = back, .low = 0};
-    Open(s, n, &key, mnavVertexWorld(f, &tile->mesh.vertices[from]),
+    Open(s, n, polygon, &key, other, mnavVertexWorld(f, &tile->mesh.vertices[from]),
          mnavVertexWorld(f, &tile->mesh.vertices[to]), 0.0);
 }
 
@@ -350,8 +348,8 @@ static void ExpandSide(mnavSearch* s, int32_t n, const mnavTile* tile, const mna
         const mnavLink* link = &tile->links[l];
         bool back = node->tag == MNAV_TAG_LINK + side && node->low == link->low;
         const mnavTile* beyond = s->navmesh->slots[link->target.slot - 1].tile;
-        mnavAreaType area = beyond->mesh.polygons[link->target.polygon].area;
-        if (link->edge != j || back || !mnavIncludes(s->filter, area))
+        const mnavPolygon* entered = &beyond->mesh.polygons[link->target.polygon];
+        if (link->edge != j || back || !mnavIncludes(s->filter, entered->area))
         {
             continue;
         }
@@ -363,14 +361,14 @@ static void ExpandSide(mnavSearch* s, int32_t n, const mnavTile* tile, const mna
                    .polygon = (int32_t)link->target.polygon,
                    .tag = MNAV_TAG_LINK + facing,
                    .low = link->low};
-        Open(s, n, &key, first, second, 0.0);
+        Open(s, n, polygon, &key, entered, first, second, 0.0);
     }
 }
 
 // Opens the polygons the off-mesh links landing on node n's polygon take
 // off from, as if crossed backward: from the landing point to the takeoff
 // point, at the link's cost.
-static void ExpandArrivals(mnavSearch* s, int32_t n)
+static void ExpandArrivals(mnavSearch* s, int32_t n, const mnavPolygon* polygon)
 {
     const mnavNavmesh* navmesh = s->navmesh;
     const mnavSearchNode* node = &s->query->nodes[n];
@@ -382,9 +380,9 @@ static void ExpandArrivals(mnavSearch* s, int32_t n)
         const mnavOffLink* link = &navmesh->links[arrival.link];
         const mnavLinkState* state = &link->state;
         mnavPolygonId takeoff = arrival.reverse ? state->endPolygon : state->startPolygon;
-        const mnavTile* tile = navmesh->slots[takeoff.slot - 1].tile;
-        if (!mnavCrosses(s->filter, link->def.kind) ||
-            !mnavIncludes(s->filter, tile->mesh.polygons[takeoff.polygon].area))
+        const mnavPolygon* entered =
+            &navmesh->slots[takeoff.slot - 1].tile->mesh.polygons[takeoff.polygon];
+        if (!mnavCrosses(s->filter, link->def.kind) || !mnavIncludes(s->filter, entered->area))
         {
             continue;
         }
@@ -394,18 +392,19 @@ static void ExpandArrivals(mnavSearch* s, int32_t n)
                    .low = arrival.link * 2 + (arrival.reverse ? 1 : 0)};
         mnavPos3 landing = arrival.reverse ? state->start : state->end;
         mnavPos3 from = arrival.reverse ? state->end : state->start;
-        Open(s, n, &key, landing, from, mnavLinkCost(s->filter, link->def.kind, link->def.cost));
+        Open(s, n, polygon, &key, entered, landing, from,
+             mnavLinkCost(s->filter, link->def.kind, link->def.cost));
     }
 }
 
 // Opens the polygons the off-mesh links leaving node n's polygon land on,
 // for the kinds and areas the filter includes; a backward search takes
 // those landing on it instead.
-static void ExpandOffMesh(mnavSearch* s, int32_t n)
+static void ExpandOffMesh(mnavSearch* s, int32_t n, const mnavPolygon* polygon)
 {
     if (s->backward)
     {
-        ExpandArrivals(s, n);
+        ExpandArrivals(s, n, polygon);
         return;
     }
     const mnavNavmesh* navmesh = s->navmesh;
@@ -418,9 +417,9 @@ static void ExpandOffMesh(mnavSearch* s, int32_t n)
         const mnavOffLink* link = &navmesh->links[attachment.link];
         const mnavLinkState* state = &link->state;
         mnavPolygonId landing = attachment.reverse ? state->startPolygon : state->endPolygon;
-        const mnavTile* tile = navmesh->slots[landing.slot - 1].tile;
-        if (!mnavCrosses(s->filter, link->def.kind) ||
-            !mnavIncludes(s->filter, tile->mesh.polygons[landing.polygon].area))
+        const mnavPolygon* entered =
+            &navmesh->slots[landing.slot - 1].tile->mesh.polygons[landing.polygon];
+        if (!mnavCrosses(s->filter, link->def.kind) || !mnavIncludes(s->filter, entered->area))
         {
             continue;
         }
@@ -428,7 +427,7 @@ static void ExpandOffMesh(mnavSearch* s, int32_t n)
                    .polygon = (int32_t)landing.polygon,
                    .tag = MNAV_TAG_OFFMESH,
                    .low = attachment.link * 2 + (attachment.reverse ? 1 : 0)};
-        Open(s, n, &key, attachment.reverse ? state->end : state->start,
+        Open(s, n, polygon, &key, entered, attachment.reverse ? state->end : state->start,
              attachment.reverse ? state->start : state->end,
              mnavLinkCost(s->filter, link->def.kind, link->def.cost));
     }
@@ -442,7 +441,7 @@ static void Expand(mnavSearch* s, int32_t n)
     if (node->slot == s->endSlot && node->polygon == s->endPolygon)
     {
         Key key = {.slot = node->slot, .polygon = node->polygon, .tag = MNAV_TAG_END, .low = 0};
-        Open(s, n, &key, s->end, s->end, 0.0);
+        Open(s, n, polygon, &key, polygon, s->end, s->end, 0.0);
     }
     // mnavSearchNode pointers stay valid as nodes are added: the array never moves.
     // The edge the node came in through leads only back.
@@ -459,7 +458,7 @@ static void Expand(mnavSearch* s, int32_t n)
             ExpandSide(s, n, tile, f, j);
         }
     }
-    ExpandOffMesh(s, n);
+    ExpandOffMesh(s, n, polygon);
 }
 
 MNAV_NODISCARD static bool FinitePoint(mnavPos3 p)
