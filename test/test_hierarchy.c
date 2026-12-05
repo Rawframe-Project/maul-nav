@@ -716,6 +716,13 @@ static void TestUpdates(void)
     CHECK(mnavHierarchy_Update(updated, query, other, &report) == mnav_errorInvalid &&
               mnavHierarchy_Update(nullptr, query, navmesh, &report) == mnav_errorInvalid,
           "another navmesh, or none");
+    // A refused update, as any failure, leaves no graph.
+    CHECK(mnavHierarchy_Update(updated, query, navmesh, &report) == mnav_errorState,
+          "no graph after an update for another navmesh");
+    CHECK(mnavHierarchy_Build(updated, query, navmesh, &filter, &report) == mnav_success &&
+              mnavHierarchy_Update(updated, nullptr, navmesh, &report) == mnav_errorInvalid &&
+              mnavHierarchy_Update(updated, query, navmesh, &report) == mnav_errorState,
+          "no graph after an update with no context");
     mnavDestroyNavmesh(other);
     mnavDestroyBaker(baker);
     mnavDestroyHierarchy(fresh);
@@ -1004,6 +1011,12 @@ static void TestLimitsAndChecks(void)
               mnavHierarchy_Build(hierarchy, nullptr, navmesh, nullptr, nullptr) ==
                   mnav_errorInvalid,
           "bad arguments");
+    // A build refused for its arguments, as any failure, leaves no graph.
+    CHECK(mnavHierarchy_Build(hierarchy, query, navmesh, nullptr, nullptr) == mnav_success &&
+              mnavHierarchy_Build(hierarchy, query, nullptr, nullptr, nullptr) ==
+                  mnav_errorInvalid &&
+              mnavHierarchy_Update(hierarchy, query, navmesh, nullptr) == mnav_errorState,
+          "no graph after a build with no navmesh");
     CHECK(mnavHierarchy_Build(hierarchy, query, navmesh, nullptr, nullptr) == mnav_success &&
               mnavQuery_FindHierarchicalPath(query, hierarchy, navmesh, a.polygon,
                                              (mnavPos3){(double)NAN, 0.0, 0.0}, a.polygon, a.point,
