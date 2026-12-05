@@ -192,6 +192,12 @@ static mnavPos3 Toward(mnavPos3 p, mnavPos3 a, mnavPos3 b, mnavPos3 e)
     return (mnavPos3){a.x + t * dx, a.y + t * (b.y - a.y), a.z + t * dz};
 }
 
+// The distance from a to b in L1, which is never less than in L2.
+static double Taxicab(mnavPos3 a, mnavPos3 b)
+{
+    return fabs(a.x - b.x) + fabs(a.y - b.y) + fabs(a.z - b.z);
+}
+
 // What names a node: the polygon entered, its slot, the portal's tag and
 // the link's start along the side. Only these four, so that a key costs
 // no more to make than they do.
@@ -202,6 +208,25 @@ typedef struct Key
     int32_t tag;
     int32_t low;
 } Key;
+
+// Whether a way from parent through portal ab to node n, of key, can
+// change nothing: a closed node is final, so a way to it matters only when
+// the limit cuts it. Across an edge the node stands on the portal, and the
+// longest way leads through one of its ends, since the sum of two distances
+// is convex: none is cut when its L1 length, with room to round, is within.
+MNAV_NODISCARD static bool Settled(const mnavSearch* s, const mnavSearchNode* parent,
+                                   const Key* key, int32_t n, mnavPos3 a, mnavPos3 b)
+{
+    if (n == MNAV_NO_NODE || s->query->nodes[n].heap != MNAV_NO_NODE ||
+        key->tag >= MNAV_TAG_OFFMESH)
+    {
+        return false;
+    }
+    double throughA = Taxicab(parent->at, a) + Taxicab(a, s->end);
+    double throughB = Taxicab(parent->at, b) + Taxicab(b, s->end);
+    double most = parent->length + (throughA > throughB ? throughA : throughB);
+    return s->tooLong || most * (1.0 + 1e-6) + 1e-3 <= s->limit;
+}
 
 // Opens the node behind a portal from node from, or, when this way is
 // cheaper, lowers its cost and moves it to this way's point; closed nodes
@@ -216,6 +241,12 @@ static void Open(mnavSearch* s, int32_t from, const mnavPolygon* crossed, const 
         return;
     }
     const mnavSearchNode* parent = &query->nodes[from];
+    uint32_t cell = mnavFindNode(query, key->slot, key->polygon, key->tag, key->low);
+    int32_t n = query->table[cell];
+    if (Settled(s, parent, key, n, a, b))
+    {
+        return;
+    }
     bool offMesh = key->tag == MNAV_TAG_OFFMESH;
     // Where the walk in the parent's polygon goes, and where the node
     // stands: a portal's point toward the end, or its midpoint in a search
@@ -248,8 +279,6 @@ static void Open(mnavSearch* s, int32_t from, const mnavPolygon* crossed, const 
         s->tooLong = true;
         return;
     }
-    uint32_t cell = mnavFindNode(query, key->slot, key->polygon, key->tag, key->low);
-    int32_t n = query->table[cell];
     if (n != MNAV_NO_NODE)
     {
         mnavSearchNode* node = &query->nodes[n];

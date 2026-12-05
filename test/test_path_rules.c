@@ -176,6 +176,36 @@ static void TestShortOfTheEnd(void)
     mnavDestroyNavmesh(navmesh);
 }
 
+// How the search from square 0 of layout 0 ends for square 8, which no
+// way reaches, under a length limit.
+static mnavPathEnd EndPastSquare0(float limit)
+{
+    mnavNavmesh* navmesh = Make(s_handLayout0, sizeof(s_handLayout0), nullptr, 0);
+    mnavQuery* query = MakeQuery(256);
+    CHECK(mnavQuery_SetSearchLimits(query, (mnavSearchLimits){256, limit}) == mnav_success,
+          "bounded");
+    mnavNearest a = On(navmesh, 2.5, 2.5);
+    mnavNearest b = On(navmesh, 2.5, 12.5);
+    mnavPath path = {0};
+    CHECK(mnavQuery_FindPath(query, navmesh, a.polygon, a.point, b.polygon, b.point, nullptr,
+                             &path) == mnav_success,
+          "searched");
+    mnavDestroyQuery(query);
+    mnavDestroyNavmesh(navmesh);
+    return path.end;
+}
+
+static void TestAWayCutToAClosedNodeCounts(void)
+{
+    // Round the layout's loop, the longest way the search tries leads to a
+    // node already closed, 31.7 m to 31.75 m with the way on to the end.
+    // It opens nothing, but a limit under it cuts it, and the search says
+    // so; a limit past it cuts nothing, and the search stopped only at the
+    // tile's sides, with no tile across.
+    CHECK(EndPastSquare0(31.5f) == mnav_pathTooLong, "31.5 m: the way to the closed node cut");
+    CHECK(EndPastSquare0(32.0f) == mnav_pathNotLoaded, "32 m: no way cut");
+}
+
 // The fewest nodes with which a search reaches its end.
 static int32_t FewestNodes(const mnavNavmesh* navmesh, double x0, double z0, double x1, double z1)
 {
@@ -352,6 +382,7 @@ int main(int argc, char** argv)
     TestAroundAnObstacle();
     TestAcrossATileSide();
     TestShortOfTheEnd();
+    TestAWayCutToAClosedNodeCounts();
     TestTiesGoToTheNodeMadeFirst();
     TestLayoutsArePinned();
 #if defined(TEST_DENSE_WHITEBOX)
