@@ -5,6 +5,16 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.7.3](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.2...v1.7.3) (2026-12-05)
+
+
+### Changed
+
+* **corridor:** find each portal once in the corridor corners ([#443](https://github.com/Rawframe-Project/maul-nav/issues/443)) ([98fa943](https://github.com/Rawframe-Project/maul-nav/commit/98fa943447bff223636571e6a2c40334a71d50fc))
+* **query:** cut the search's per-node work in four steps ([#445](https://github.com/Rawframe-Project/maul-nav/issues/445)) ([60852c2](https://github.com/Rawframe-Project/maul-nav/commit/60852c2e9793b4a45e151eb0764b828fd8104c8a))
+* **query:** skip the off-mesh lookup with none and inline the side step ([#447](https://github.com/Rawframe-Project/maul-nav/issues/447)) ([ebb4529](https://github.com/Rawframe-Project/maul-nav/commit/ebb4529d24c03457d2f19f85a66fc210cda12d94))
+* **query:** take a search's nodes out of the table by their cells ([#448](https://github.com/Rawframe-Project/maul-nav/issues/448)) ([de90b0d](https://github.com/Rawframe-Project/maul-nav/commit/de90b0db6fc0a7f13328c2dc52b44227bc3c411c))
+
 ## [1.7.2](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.1...v1.7.2) (2026-12-05)
 
 This release fixes two more refusals that left state their
