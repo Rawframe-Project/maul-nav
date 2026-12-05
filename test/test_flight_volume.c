@@ -743,6 +743,10 @@ static void InputRefusals(mnavFlightBaker* baker, const mnavBakeInput* input)
               mnavFlightBaker_BakeTile(baker, nullptr, 0, 0, &report) == mnav_errorInvalid &&
               mnavFlightBaker_BakeTile(nullptr, input, 0, 0, &report) == mnav_errorInvalid,
           "NULL input");
+    CHECK(mnavFlightBaker_BakeTile(baker, input, 0, 0, &report) == mnav_success &&
+              mnavFlightBaker_BakeTile(baker, nullptr, 0, 0, &report) == mnav_errorInvalid &&
+              mnavFlightBaker_CopyTile(baker, nullptr, 0, &size) == mnav_errorState && size == 0,
+          "a bake with no input holds no tile");
     CHECK(mnavFlightBaker_BakeTile(baker, input, 1 << 20, 0, &report) == mnav_errorLimit,
           "a tile past the extent");
 }
