@@ -5,6 +5,14 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.7.2](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.1...v1.7.2) (2026-12-05)
+
+
+### Fixed
+
+* **flight:** drop the baker's tile when a bake has no input ([#438](https://github.com/Rawframe-Project/maul-nav/issues/438)) ([11b1dbc](https://github.com/Rawframe-Project/maul-nav/commit/11b1dbc69facea2a5035de92791c7ae7eafe3c59))
+* **hierarchy:** drop the graph on every failed build or update ([#435](https://github.com/Rawframe-Project/maul-nav/issues/435)) ([626aafa](https://github.com/Rawframe-Project/maul-nav/commit/626aafa910746f594a60c693c051afae19e8963e))
+
 ## [1.7.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.0...v1.7.1) (2026-12-05)
 
 This release fixes refusals that did not follow their documentation:
