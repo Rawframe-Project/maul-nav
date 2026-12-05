@@ -475,6 +475,17 @@ static void TestCommits(void)
     printf("commits: %d allocation failures refused, %d in the commit\n", refused, inCommit);
     CHECK(refused == calls && inCommit > 0 && clean,
           "each refused, a commit all or nothing, nothing held after");
+    // No bytes are refused as an argument before the navmesh allocates, so
+    // with its allocator failing too, and counted as misuse.
+    mnavNavmeshDef refusing = NavmeshDefFor(&def);
+    CHECK(mnavCreateNavmesh(&refusing, &navmesh).result == mnav_success, "made");
+    FailAfter(0);
+    CHECK(mnavNavmesh_StageTile(navmesh, nullptr, 0).result == mnav_errorInvalid && s_calls == 0 &&
+              mnavNavmesh_GetMisuse(navmesh) == 1,
+          "no bytes refused before any allocation");
+    FailAfter(-1);
+    mnavDestroyNavmesh(navmesh);
+    CHECK(s_held == 0, "nothing held");
 }
 
 // Makes an object with every allocation granted, then refuses each of its
