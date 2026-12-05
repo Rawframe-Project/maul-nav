@@ -25,6 +25,7 @@
 #include "Recast.h"
 #include "diff.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <chrono>
 #include <cmath>
@@ -33,7 +34,18 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <vector>
+
+#if defined(__has_include)
+#if __has_include(<valgrind/callgrind.h>)
+#include <valgrind/callgrind.h>
+#endif
+#endif
+#if !defined(CALLGRIND_ZERO_STATS)
+#define CALLGRIND_ZERO_STATS
+#define CALLGRIND_DUMP_STATS_AT(label) (void)(label)
+#endif
 
 #if defined(__linux__)
 #include <linux/perf_event.h>
@@ -2004,8 +2016,226 @@ double Load()
 
 } // namespace
 
-int main()
+// The comparison of costs, --compare: the plaza and the open terrain,
+// baked and searched by both libraries at the same settings, each measure
+// run in rounds that alternate which library goes first, the median of
+// each side kept. With --callgrind, each measure runs once on each side
+// between a zeroing and a dump of callgrind's counts, labeled with the
+// scene, the measure and the side, so that callgrind's totals give the
+// instructions of exactly that work. With --profile, each measure runs
+// once on each side with no dump, for a profiler that collects only
+// within one function.
+int Compare(bool callgrind, bool profile)
 {
+    constexpr int kRounds = 9;
+    Counter counter;
+    if (!callgrind)
+    {
+        Say("comparison, median of %d alternated rounds; both in 32 m tiles; %s; load average "
+            "%.2f\n",
+            kRounds,
+            counter.available() ? "instructions are user space's, retired"
+                                : "no instruction counter here, time only",
+            Load());
+    }
+    for (int32_t i = 0; i < DiffCompareSceneCount(); ++i)
+    {
+        DiffScene scene = DiffGetCompareScene(i);
+        Detour d;
+        int64_t detourBytes = 0;
+        DiffMaul* maul = DiffMaulBuild(&scene);
+        if (maul == nullptr || !BuildTiled(scene, d, &detourBytes))
+        {
+            Say("%s: a build failed\n", scene.name);
+            DiffMaulDestroy(maul);
+            return 1;
+        }
+        std::vector<TileAt> tiles = Tiles(scene);
+        std::vector<std::vector<float>> pairs = Pairs(maul, d);
+        double n = pairs.empty() ? 1.0 : static_cast<double>(pairs.size());
+        // The paths' shapes, where both reach the end.
+        static float maulCorners[256 * 3];
+        static float detourCorners[256 * 3];
+        int both = 0;
+        int shorter = 0;
+        int longer = 0;
+        double maulLength = 0.0;
+        double detourLength = 0.0;
+        double maulTurns = 0.0;
+        double detourTurns = 0.0;
+        double maulNodes = 0.0;
+        double detourNodes = 0.0;
+        for (const std::vector<float>& p : pairs)
+        {
+            DiffRoute mr = {maulCorners, 256, 0, 0};
+            DiffRoute dr = {detourCorners, 256, 0, 0};
+            double ml = 0.0;
+            double dl = 0.0;
+            int32_t mn = 0;
+            int dn = 0;
+            int32_t mf = DiffMaulPath(maul, p.data(), p.data() + 3, &ml, &mn, &mr);
+            int df = DetourPath(d, p.data(), p.data() + 3, &dl, &dn, &dr);
+            maulNodes += mn;
+            detourNodes += dn;
+            if (mf == 1 && df == 1)
+            {
+                both += 1;
+                maulLength += ml;
+                detourLength += dl;
+                maulTurns += mr.cornerCount;
+                detourTurns += dr.cornerCount;
+                shorter += ml < dl * 0.995 ? 1 : 0;
+                longer += ml > dl * 1.005 ? 1 : 0;
+            }
+        }
+        std::vector<float> flat = Flat(pairs);
+        int32_t count = static_cast<int32_t>(pairs.size());
+        DiffMaulPairs* ready = DiffMaulPrepare(maul, flat.data(), count);
+        std::vector<DetourPair> detourReady = DetourPrepare(d, pairs);
+        int64_t sink = 0;
+        int64_t maulBytes = 0;
+        struct Work
+        {
+            const char* name;
+            double per;
+            std::function<void()> maul;
+            std::function<void()> detour;
+        };
+        const std::vector<Work> works = {
+            {"bake", 1.0, [&] { maulBytes = DiffMaulBake(&scene); },
+             [&]
+             {
+                 for (const TileAt& tile : tiles)
+                 {
+                     unsigned char* data = nullptr;
+                     int size = 0;
+                     if (Bake(scene, &data, &size, nullptr, &tile))
+                     {
+                         dtFree(data);
+                     }
+                 }
+             }},
+            {"path", n,
+             [&]
+             {
+                 double length = 0.0;
+                 for (const std::vector<float>& p : pairs)
+                 {
+                     sink += DiffMaulPath(maul, p.data(), p.data() + 3, &length, nullptr, nullptr);
+                 }
+             },
+             [&]
+             {
+                 double length = 0.0;
+                 for (const std::vector<float>& p : pairs)
+                 {
+                     sink += DetourPath(d, p.data(), p.data() + 3, &length, nullptr);
+                 }
+             }},
+            {"nearest", n, [&] { sink += DiffMaulTimeNearest(maul, flat.data(), count); },
+             [&] { sink += DetourTimeNearest(d, pairs); }},
+            {"search", n, [&] { sink += DiffMaulTimeSearch(maul, ready); },
+             [&] { sink += DetourTimeSearch(d, detourReady); }},
+            {"straight", n, [&] { sink += DiffMaulTimeStraight(maul, ready); },
+             [&] { sink += DetourTimeStraight(d, detourReady); }},
+            {"raycast", n, [&] { sink += DiffMaulTimeRaycast(maul, ready); },
+             [&] { sink += DetourTimeRaycast(d, detourReady); }},
+        };
+        if (profile)
+        {
+            for (const Work& w : works)
+            {
+                w.maul();
+                w.detour();
+            }
+            DiffMaulPairsDestroy(ready);
+            DiffMaulDestroy(maul);
+            continue;
+        }
+        if (callgrind)
+        {
+            char label[96];
+            for (const Work& w : works)
+            {
+                CALLGRIND_ZERO_STATS;
+                w.maul();
+                std::snprintf(label, sizeof(label), "%s %s maul %.0f", scene.name, w.name, w.per);
+                CALLGRIND_DUMP_STATS_AT(label);
+                w.detour();
+                std::snprintf(label, sizeof(label), "%s %s detour %.0f", scene.name, w.name, w.per);
+                CALLGRIND_DUMP_STATS_AT(label);
+            }
+        }
+        Say("\n%s: %d vertices, %d triangles, %zu tiles, %zu pairs, %d reached by both\n",
+            scene.name, scene.vertexCount, scene.triangleCount, tiles.size(), pairs.size(), both);
+        Say("%-10s %-12s %12s %12s %-6s %6s\n", "scene", "measure", "maul nav", "detour", "unit",
+            "ratio");
+        auto Median = [](std::vector<double> v)
+        {
+            std::sort(v.begin(), v.end());
+            return v.empty() ? 0.0 : v[v.size() / 2];
+        };
+        for (const Work& w : works)
+        {
+            if (callgrind)
+            {
+                break;
+            }
+            std::vector<double> ms;
+            std::vector<double> ds;
+            std::vector<double> mi;
+            std::vector<double> di;
+            for (int round = 0; round < kRounds; ++round)
+            {
+                for (int side = 0; side < 2; ++side)
+                {
+                    bool maulSide = (side == 0) == (round % 2 == 0);
+                    uint64_t before = counter.read();
+                    auto start = std::chrono::steady_clock::now();
+                    (maulSide ? w.maul : w.detour)();
+                    std::chrono::duration<double> spent = std::chrono::steady_clock::now() - start;
+                    double instructions = static_cast<double>(counter.read() - before);
+                    (maulSide ? ms : ds).push_back(spent.count());
+                    (maulSide ? mi : di).push_back(instructions);
+                }
+            }
+            bool bake = std::strcmp(w.name, "bake") == 0;
+            if (counter.available())
+            {
+                Row(scene.name, w.name, Median(mi) / w.per, Median(di) / w.per, bake ? 1e6 : 1e3,
+                    bake ? "M ins" : "k ins");
+            }
+            Row(scene.name, w.name, Median(ms) / w.per, Median(ds) / w.per, bake ? 1e-3 : 1e-6,
+                bake ? "ms" : "us");
+        }
+        double t = tiles.empty() ? 1.0 : static_cast<double>(tiles.size());
+        double b = both == 0 ? 1.0 : static_cast<double>(both);
+        Row(scene.name, "bytes", static_cast<double>(maulBytes), static_cast<double>(detourBytes),
+            1e3, "kB");
+        Row(scene.name, "bytes/tile", static_cast<double>(maulBytes) / t,
+            static_cast<double>(detourBytes) / t, 1e3, "kB");
+        Row(scene.name, "nodes", maulNodes / n, detourNodes / n, 1.0, "");
+        Row(scene.name, "length", maulLength / b, detourLength / b, 1.0, "m");
+        Row(scene.name, "corners", maulTurns / b, detourTurns / b, 1.0, "");
+        Say("%-10s maul nav shorter by more than 0.5%%: %d, longer: %d, of %d\n", scene.name,
+            shorter, longer, both);
+        DiffMaulPairsDestroy(ready);
+        DiffMaulDestroy(maul);
+        if (sink < 0)
+        {
+            Say("%s: a measured call failed\n", scene.name);
+        }
+    }
+    return 0;
+}
+
+int main(int argc, char** argv)
+{
+    if (argc > 1 && std::strcmp(argv[1], "--compare") == 0)
+    {
+        return Compare(argc > 2 && std::strcmp(argv[2], "--callgrind") == 0,
+                       argc > 2 && std::strcmp(argv[2], "--profile") == 0);
+    }
     OpenSummary();
     bool pass = true;
     Say("%-10s %6s %6s %8s %6s %8s %9s %8s %6s %6s\n", "scene", "pairs", "fringe", "reach", "both",

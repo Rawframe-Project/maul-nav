@@ -26,6 +26,10 @@ extern "C"
     } DiffScene;
 
     int32_t DiffSceneCount(void);
+    // The scenes only the comparison of costs measures, --compare: a
+    // plaza and a large open terrain. Builds scene i into the same memory.
+    int32_t DiffCompareSceneCount(void);
+    DiffScene DiffGetCompareScene(int32_t i);
 
     // Builds scene i into memory the next call reuses.
     DiffScene DiffGetScene(int32_t i);
