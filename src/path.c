@@ -325,7 +325,15 @@ static void ExpandSide(mnavSearch* s, int32_t n, const mnavTile* tile, const mna
     int32_t facing = 0;
     int32_t across = -1;
     mnavAcross(side, &x, &z, &facing);
-    if (mnavTileAt(s->navmesh, x, z, &across) == nullptr)
+    // A link reaches only a loaded tile, so the tile across is looked up
+    // only for an edge without one.
+    int32_t linked = tile->firstLink[node->polygon];
+    int32_t endLink = tile->firstLink[node->polygon + 1];
+    while (linked < endLink && tile->links[linked].edge != j)
+    {
+        ++linked;
+    }
+    if (linked == endLink && mnavTileAt(s->navmesh, x, z, &across) == nullptr)
     {
         s->notLoaded = true;
         return;
@@ -337,7 +345,7 @@ static void ExpandSide(mnavSearch* s, int32_t n, const mnavTile* tile, const mna
     double bu = alongZ ? vb->z : vb->x;
     mnavPos3 a = mnavVertexWorld(f, va);
     mnavPos3 b = mnavVertexWorld(f, vb);
-    for (int32_t l = tile->firstLink[node->polygon]; l < tile->firstLink[node->polygon + 1]; ++l)
+    for (int32_t l = linked; l < endLink; ++l)
     {
         const mnavLink* link = &tile->links[l];
         bool back = node->tag == MNAV_TAG_LINK + side && node->low == link->low;
