@@ -248,6 +248,9 @@ struct mnavQuery
     // Whether every cell is empty: a search that takes its own entries
     // out again leaves the next one nothing to clear.
     bool tableClean;
+    // The cell each node of a navmesh path search went into, so that the
+    // search can take its nodes out of the table again (path.c).
+    uint32_t* nodeCells;
     mnavPolygonId* corridor;
     // The corridor's portals, then the straight path: a node gives one
     // portal, an off-mesh link two, and the end one more, so twice the
