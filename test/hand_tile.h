@@ -134,9 +134,9 @@ static inline size_t HandTileBytesWith(uint8_t* out, int32_t place, const HandSq
         triangles[s * 2 + 1] = (mnavDetailTriangle){{0, 2, 3}};
     }
     HandLink(polygons, count);
-    mnavPolyMesh mesh = {vertices,         removable,     vertexCount,
-                         HAND_SQUARES * 4, polygons,      count,
-                         HAND_SQUARES,     def.tileCells, 0};
+    mnavPolyMesh mesh = {vertices, removable, vertexCount,  HAND_SQUARES * 4,
+                         polygons, count,     HAND_SQUARES, def.tileCells,
+                         0,        nullptr};
     mnavDetailMesh detail = {parts,     count,     detailVertices,   count * 4, HAND_SQUARES * 4,
                              triangles, count * 2, HAND_SQUARES * 2, 0,         0,
                              0};

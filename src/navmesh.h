@@ -31,6 +31,17 @@ typedef struct mnavLink
     mnavPolygonId target;
 } mnavLink;
 
+// A tile's frame: its cell (0, 0) corner in world meters and its cells'
+// sizes.
+typedef struct mnavFrame
+{
+    double x0;
+    double z0;
+    double y0;
+    double cell;
+    double height;
+} mnavFrame;
+
 // A tile as loaded, the tree of its polygons' bounds, and its links,
 // polygon by polygon: polygon p's are links[firstLink[p]] up to
 // links[firstLink[p + 1]].
@@ -43,6 +54,8 @@ typedef struct mnavTile
     mnavLink* links;
     int32_t linkCount;
     int32_t* firstLink;
+    // The frame of the tile's place, which the tile keeps while loaded.
+    mnavFrame frame;
 } mnavTile;
 
 // A staged change of a polygon's area.
@@ -177,17 +190,6 @@ const mnavPolygon* mnavPolygonOf(const mnavNavmesh* navmesh, mnavPolygonId id,
 // The place one step from (x, z) across a side, 1 to 4 for -X, +Z, +X
 // and -Z, and the side facing back.
 void mnavAcross(int32_t side, int32_t* x, int32_t* z, int32_t* facing);
-
-// A tile's frame: its cell (0, 0) corner in world meters and its cells'
-// sizes.
-typedef struct mnavFrame
-{
-    double x0;
-    double z0;
-    double y0;
-    double cell;
-    double height;
-} mnavFrame;
 
 mnavFrame mnavFrameOf(const mnavNavmesh* navmesh, int32_t x, int32_t z);
 

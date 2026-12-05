@@ -383,6 +383,7 @@ static MNAV_NOINLINE mnavTileResult StageTileWork(mnavNavmesh* navmesh, const ui
     }
     if (result.result == mnav_success)
     {
+        tile->frame = mnavFrameOf(navmesh, tile->info.x, tile->info.z);
         mnavResult staged = Stage(navmesh, tile->info.x, tile->info.z, tile);
         result = (mnavTileResult){staged, mnav_tileHeader, -1};
         tile = staged == mnav_success ? nullptr : tile;
