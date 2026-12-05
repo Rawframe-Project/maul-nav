@@ -5,6 +5,16 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.7.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.0...v1.7.1) (2026-12-05)
+
+
+### Fixed
+
+* **bake:** drop a tile's cache entry on every failed cached bake ([#429](https://github.com/Rawframe-Project/maul-nav/issues/429)) ([c649a77](https://github.com/Rawframe-Project/maul-nav/commit/c649a77719b401ebf479ec2a1b35878f416de5e4))
+* **links:** zero the links buffer when a def or filter is past its bound ([#433](https://github.com/Rawframe-Project/maul-nav/issues/433)) ([3f77bbd](https://github.com/Rawframe-Project/maul-nav/commit/3f77bbd0929c1e56d1563f1c31e2dbf5faa8a9d9))
+* **navmesh:** refuse NULL tile bytes before staging allocates ([#431](https://github.com/Rawframe-Project/maul-nav/issues/431)) ([476ec2d](https://github.com/Rawframe-Project/maul-nav/commit/476ec2dc95c79d73792ee9b3cc3d62683c184e9a))
+* **query:** refuse too many graph points before reading them ([#422](https://github.com/Rawframe-Project/maul-nav/issues/422)) ([374fa03](https://github.com/Rawframe-Project/maul-nav/commit/374fa03b5cdfcc5b3b39c0b9f2cb65e9d9799ebb))
+
 ## [1.7.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.1...v1.7.0) (2026-12-04)
 
 This release adds what the engine's navigation reaches first: link costs
