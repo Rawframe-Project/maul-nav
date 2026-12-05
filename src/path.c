@@ -446,18 +446,17 @@ static void Expand(mnavSearch* s, int32_t n)
     }
     // mnavSearchNode pointers stay valid as nodes are added: the array never moves.
     // The edge the node came in through leads only back.
-    const mnavSlot* slot = &s->navmesh->slots[node->slot];
-    const mnavFrame f = mnavFrameOf(s->navmesh, slot->x, slot->z);
+    const mnavFrame* f = &tile->frame;
     for (int32_t j = 0; j < polygon->count; ++j)
     {
         bool inner = polygon->neighbors[j] != MNAV_NO_INDEX;
         if (inner && j != node->tag)
         {
-            ExpandInner(s, n, tile, &f, j);
+            ExpandInner(s, n, tile, f, j);
         }
         if (!inner && polygon->sides[j] != 0)
         {
-            ExpandSide(s, n, tile, &f, j);
+            ExpandSide(s, n, tile, f, j);
         }
     }
     ExpandOffMesh(s, n);
