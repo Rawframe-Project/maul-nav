@@ -189,7 +189,12 @@ const mnavPolygon* mnavPolygonOf(const mnavNavmesh* navmesh, mnavPolygonId id,
 
 // The place one step from (x, z) across a side, 1 to 4 for -X, +Z, +X
 // and -Z, and the side facing back.
-void mnavAcross(int32_t side, int32_t* x, int32_t* z, int32_t* facing);
+static inline void mnavAcross(int32_t side, int32_t* x, int32_t* z, int32_t* facing)
+{
+    *x += side == 1 ? -1 : (side == 3 ? 1 : 0);
+    *z += side == 4 ? -1 : (side == 2 ? 1 : 0);
+    *facing = side <= 2 ? side + 2 : side - 2;
+}
 
 mnavFrame mnavFrameOf(const mnavNavmesh* navmesh, int32_t x, int32_t z);
 

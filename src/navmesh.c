@@ -426,13 +426,6 @@ mnavResult mnavNavmesh_StageTileRemoval(mnavNavmesh* navmesh, int32_t tileX, int
     return mnavHostCountInvalid(MNAV_HOST(navmesh), StageTileRemovalWork(navmesh, tileX, tileZ));
 }
 
-void mnavAcross(int32_t side, int32_t* x, int32_t* z, int32_t* facing)
-{
-    *x += side == 1 ? -1 : (side == 3 ? 1 : 0);
-    *z += side == 4 ? -1 : (side == 2 ? 1 : 0);
-    *facing = side <= 2 ? side + 2 : side - 2;
-}
-
 // An edge's ends along a tile side's axis and their heights.
 typedef struct Span
 {
