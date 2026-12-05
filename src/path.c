@@ -275,6 +275,7 @@ static void Open(mnavSearch* s, int32_t from, const mnavPolygon* crossed, const 
         a,        b,        at,   cost,        length, toEnd * s->cheapest, key->slot, key->polygon,
         key->tag, key->low, from, MNAV_NO_NODE};
     query->table[cell] = n;
+    query->nodeCells[n] = cell;
     mnavPushNode(query, n);
 }
 
@@ -580,8 +581,9 @@ mnavResult mnavBeginPathWork(mnavQuery* query, const mnavNavmesh* navmesh,
                                        0,
                                        MNAV_NO_NODE,
                                        0};
-    query->table[mnavFindNode(query, query->nodes[0].slot, query->nodes[0].polygon, MNAV_TAG_START,
-                              0)] = 0;
+    query->nodeCells[0] =
+        mnavFindNode(query, query->nodes[0].slot, query->nodes[0].polygon, MNAV_TAG_START, 0);
+    query->table[query->nodeCells[0]] = 0;
     query->heap[0] = EntryOf(query, 0);
     query->nodeCount = 1;
     query->heapCount = 1;
@@ -688,7 +690,8 @@ void mnavRestartSearch(mnavQuery* query, int32_t n)
             node.parent == MNAV_NO_NODE ? MNAV_NO_NODE : RankOf(sorted, count, node.parent);
         node.heap = MNAV_NO_NODE;
         query->nodes[k] = node;
-        query->table[mnavFindNode(query, node.slot, node.polygon, node.tag, node.low)] = k;
+        query->nodeCells[k] = mnavFindNode(query, node.slot, node.polygon, node.tag, node.low);
+        query->table[query->nodeCells[k]] = k;
     }
     int32_t last = RankOf(sorted, count, n);
     mnavSearch* s = &query->search;
@@ -789,23 +792,14 @@ mnavResult mnavQuery_ContinuePath(mnavQuery* query, const mnavNavmesh* navmesh, 
     return result;
 }
 
-// Takes an ended search's nodes out of the table again, newest first so
-// that each one's probe still finds it, when that costs less than the next
-// search clearing the whole table, which then clears nothing: a probe
-// costs about as much as clearing FORGET_CELLS cells.
-#define FORGET_CELLS 32u
-
+// Takes an ended search's nodes out of the table again, by the cells they
+// went into, so that the next search has nothing to clear.
 static void Forget(mnavQuery* query)
 {
-    if ((uint32_t)query->nodeCount * FORGET_CELLS > query->tableMask + 1u)
+    for (int32_t k = 0; k < query->nodeCount; ++k)
     {
-        return;
-    }
-    for (int32_t k = query->nodeCount - 1; k >= 0; --k)
-    {
-        const mnavSearchNode* node = &query->nodes[k];
-        query->table[mnavFindNode(query, node->slot, node->polygon, node->tag, node->low)] =
-            MNAV_NO_NODE;
+        MNAV_ASSERT(query->table[query->nodeCells[k]] == k);
+        query->table[query->nodeCells[k]] = MNAV_NO_NODE;
     }
     query->tableClean = true;
 }
