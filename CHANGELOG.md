@@ -5,6 +5,13 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.7.3](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.2...v1.7.3) (2026-12-05)
+
+
+### Changed
+
+* **corridor:** find each portal once in the corridor corners ([#443](https://github.com/Rawframe-Project/maul-nav/issues/443)) ([98fa943](https://github.com/Rawframe-Project/maul-nav/commit/98fa943447bff223636571e6a2c40334a71d50fc))
+
 ## [1.7.2](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.1...v1.7.2) (2026-12-05)
 
 This release fixes two more refusals that left state their
