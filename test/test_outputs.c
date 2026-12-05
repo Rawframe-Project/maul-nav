@@ -27,6 +27,7 @@
 #include "maul-nav/navmesh.h"
 #include "maul-nav/query.h"
 
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -504,6 +505,25 @@ static void TestPastTheOwner(void)
                                   &s_out.count) == mnav_errorInvalid &&
               Zeroed(links, sizeof(links)),
           "links from a def not built by its default");
+    // A def or a filter past its bound is refused before any link is
+    // found: nothing is kept.
+    mnavLinkGenDef far = mnavDefaultLinkGenDef();
+    far.dropMax = MNAV_MAX_LINK_REACH * 2.0f;
+    Fill(links, sizeof(links));
+    Fill(&s_out.count, sizeof(s_out.count));
+    CHECK(mnavQuery_GenerateLinks(query, navmesh, &far, nullptr, nullptr, links, ROOM,
+                                  &s_out.count) == mnav_errorLimit &&
+              CLEARED(count) && Zeroed(links, sizeof(links)),
+          "links from a def past its bound");
+    mnavLinkGenDef plain = mnavDefaultLinkGenDef();
+    mnavQueryFilter costly = mnavDefaultQueryFilter();
+    costly.costs[1] = INFINITY;
+    Fill(links, sizeof(links));
+    Fill(&s_out.count, sizeof(s_out.count));
+    CHECK(mnavQuery_GenerateLinks(query, navmesh, &plain, nullptr, &costly, links, ROOM,
+                                  &s_out.count) == mnav_errorLimit &&
+              CLEARED(count) && Zeroed(links, sizeof(links)),
+          "links with a filter past its bound");
     // A buffer too small defines its count, the total past the room, and
     // keeps the first items.
     mnavPolygonId one[1];
