@@ -294,18 +294,14 @@ static void ExpandInner(mnavSearch* s, int32_t n, const mnavTile* tile, const mn
     {
         return;
     }
-    for (int32_t i = 0; i < other->count; ++i)
-    {
-        if (other->vertices[i] == to && other->vertices[(i + 1) % other->count] == from)
-        {
-            Key key = {.slot = node->slot, .polygon = next, .tag = i, .low = 0};
-            Open(s, n, &key, mnavVertexWorld(f, &tile->mesh.vertices[from]),
-                 mnavVertexWorld(f, &tile->mesh.vertices[to]), 0.0);
-            return;
-        }
-    }
-    // A neighbor runs the edge back, which the tile's loader checks.
-    MNAV_ASSERT(false);
+    // A neighbor runs the edge back, which the tile's loader checks and
+    // notes.
+    int32_t back = tile->mesh.backs[node->polygon * MNAV_POLYGON_VERTICES + j];
+    MNAV_ASSERT(back < other->count && other->vertices[back] == to &&
+                other->vertices[(back + 1) % other->count] == from);
+    Key key = {.slot = node->slot, .polygon = next, .tag = back, .low = 0};
+    Open(s, n, &key, mnavVertexWorld(f, &tile->mesh.vertices[from]),
+         mnavVertexWorld(f, &tile->mesh.vertices[to]), 0.0);
 }
 
 // The point of edge ab whose coordinate along a tile side is u.
