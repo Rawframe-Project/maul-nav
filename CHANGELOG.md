@@ -5,6 +5,40 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.7.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.0...v1.7.1) (2026-12-05)
+
+This release fixes refusals that did not follow their documentation:
+the order of checks, which outputs a failure leaves, and what a failed
+cached bake leaves in the tile cache. Every tile, path, corridor, field,
+velocity and generated link a call that succeeds gives is the same as
+1.7.0's, bit for bit, and tiles baked by 1.7.0 still load. No header
+type changes, so a program built against 1.7.0's headers runs unchanged.
+
+### Fixed
+
+- `mnavGraph_Set` refuses more points or edges than the graph's limits
+  with `mnav_errorCapacity` before it reads either array, as its
+  documentation now says. It used to check every point and edge first,
+  so the same call could give `mnav_errorInvalid` or `mnav_errorLimit`.
+  ([#422](https://github.com/Rawframe-Project/maul-nav/pull/422))
+- A cached bake that fails leaves nothing cached for the tile, whether
+  the failure is a NULL argument or anything else. Only a busy refusal
+  keeps the cache as it was. A NULL input or a NULL baker used to keep
+  the tile's old entry, so the tile still rebuilt from it, while any
+  other failure dropped the entry. With no baker and no input, the call
+  now counts its misuse on the cache.
+  ([#429](https://github.com/Rawframe-Project/maul-nav/pull/429))
+- `mnavNavmesh_StageTile` refuses NULL bytes with `mnav_errorInvalid`,
+  one misuse counted, before it allocates. When the navmesh's allocator
+  failed or its memory was full, it gave `mnav_errorCapacity` and counted
+  nothing. `mnavFlightVolume_StageTile` already did this.
+  ([#431](https://github.com/Rawframe-Project/maul-nav/pull/431))
+- `mnavQuery_GenerateLinks` zeroes the links buffer when it refuses a def
+  value or a filter cost past its bound. It used to keep an earlier
+  call's links there. A generation that stops at a bound still keeps the
+  links it found, as before.
+  ([#433](https://github.com/Rawframe-Project/maul-nav/pull/433))
+
 ## [1.7.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.6.1...v1.7.0) (2026-12-04)
 
 This release adds what the engine's navigation reaches first: link costs
