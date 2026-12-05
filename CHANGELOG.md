@@ -7,11 +7,27 @@ may change the API, the ABI and the tile formats.
 
 ## [1.7.2](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.1...v1.7.2) (2026-12-05)
 
+This release fixes two more refusals that left state their
+documentation says they drop. Every tile, flight tile, graph, path,
+corridor, field, velocity and generated link that a call which succeeds
+gives is the same as 1.7.1's, bit for bit. Tiles and flight tiles baked
+by 1.7.1 still load. No header type changes, so a program built against
+1.7.1's headers runs unchanged.
 
 ### Fixed
 
-* **flight:** drop the baker's tile when a bake has no input ([#438](https://github.com/Rawframe-Project/maul-nav/issues/438)) ([11b1dbc](https://github.com/Rawframe-Project/maul-nav/commit/11b1dbc69facea2a5035de92791c7ae7eafe3c59))
-* **hierarchy:** drop the graph on every failed build or update ([#435](https://github.com/Rawframe-Project/maul-nav/issues/435)) ([626aafa](https://github.com/Rawframe-Project/maul-nav/commit/626aafa910746f594a60c693c051afae19e8963e))
+- `mnavHierarchy_Build` and `mnavHierarchy_Update` leave the hierarchy
+  with no graph on every failure except a busy refusal, as their
+  documentation says. A NULL context or navmesh, and an update given
+  another navmesh, used to keep the old graph, and a hierarchical path
+  then still searched it. After such a refusal the hierarchy needs a
+  build again: an update gives `mnav_errorState`.
+  ([#435](https://github.com/Rawframe-Project/maul-nav/pull/435))
+- `mnavFlightBaker_BakeTile` drops the tile the baker held on every bake
+  except a busy refusal, a NULL input included. A bake refused for a NULL
+  input used to keep the last tile, and `mnavFlightBaker_CopyTile` still
+  copied it rather than give `mnav_errorState`.
+  ([#438](https://github.com/Rawframe-Project/maul-nav/pull/438))
 
 ## [1.7.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.0...v1.7.1) (2026-12-05)
 
