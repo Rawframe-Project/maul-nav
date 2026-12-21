@@ -236,7 +236,8 @@ static void Open(mnavSearch* s, int32_t from, const mnavPolygon* crossed, const 
                  const mnavPolygon* entered, mnavPos3 a, mnavPos3 b, double linkCost)
 {
     mnavQuery* query = s->query;
-    if (s->clusterOf != nullptr && s->clusterOf[key->slot] != s->cluster && !s->beyond)
+    bool outside = mnavOutsideCluster(s, key->slot);
+    if (outside && !s->beyond)
     {
         return;
     }
@@ -264,7 +265,6 @@ static void Open(mnavSearch* s, int32_t from, const mnavPolygon* crossed, const 
     // the polygon opened into the parent's, and pays to enter that. A node
     // opened beyond its cluster stands for a transition into the cluster,
     // whose edge pays to enter the crossing polygon: the join leaves it.
-    bool outside = s->clusterOf != nullptr && s->clusterOf[key->slot] != s->cluster;
     double enter = !s->backward ? mnavEnterCost(s->filter, crossed->area, entered->area)
                    : outside    ? 0.0
                                 : mnavEnterCost(s->filter, entered->area, crossed->area);
@@ -792,7 +792,7 @@ mnavResult mnavContinuePathWork(mnavQuery* query, const mnavNavmesh* navmesh, in
             continue;
         }
         s->best = Nearer(query, n, s->best) ? n : s->best;
-        if (s->clusterOf == nullptr || s->clusterOf[node->slot] == s->cluster)
+        if (!mnavOutsideCluster(s, node->slot))
         {
             Expand(s, n);
         }
