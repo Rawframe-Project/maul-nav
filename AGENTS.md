@@ -12,7 +12,8 @@ It never compromises on:
 ## Commands
 
 ```sh
-tools/check.sh changed          # before every push: rules, format, ASan build, reached suites (< 2 min)
+tools/check.sh quick            # rules and format of the changed files, no build; the pre-push hook runs it
+tools/check.sh changed          # adds clang-tidy, the ASan build and the suites a change reaches (< 2 min)
 tools/check.sh pr               # what the pull request check runs (< 10 min)
 tools/check.sh full             # adds TSan, Clang Release, shared, the large scenes, longer fuzzing (< 20 min)
 cmake --preset linux-clang-20-asan && cmake --build --preset linux-clang-20-asan   # one CI cell
@@ -20,7 +21,7 @@ ctest --preset linux-clang-20-asan -L corridor   # one suite, by label
 tools/fuzz.sh build out/fuzz && tools/fuzz.sh run out/fuzz 30 4   # every fuzz target, 30 s each
 ```
 
-Run the `pr` and `full` tiers, fuzzing and the ThreadSanitizer build through the workspace's heavy-job wrapper on the shared machine. The server's default `gcc` is 13, which the family refuses: the presets name `gcc-14` and `clang-20`. Every CI cell is a preset in `CMakePresets.json` (configure, build and test of one name, built in `out/<preset>`); add a cell there, never as commands in a workflow. Each suite is `test/test_<label>.c`, labeled with its name; large scenes also carry `nightly`, which every test preset but `nightly` leaves out.
+Run the `changed`, `pr` and `full` tiers, fuzzing and the ThreadSanitizer build through the workspace's heavy-job wrapper on the shared machine. The server's default `gcc` is 13, which the family refuses: the presets name `gcc-14` and `clang-20`. Every CI cell is a preset in `CMakePresets.json` (configure, build and test of one name, built in `out/<preset>`); add a cell there, never as commands in a workflow. Each suite is `test/test_<label>.c`, labeled with its name; large scenes also carry `nightly`, which every test preset but `nightly` leaves out.
 
 ## Ways to hurt yourself
 
