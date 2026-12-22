@@ -171,6 +171,12 @@ typedef struct mnavSearch
     bool weighs;
 } mnavSearch;
 
+// Whether a slot's tile lies outside the cluster a search is confined to.
+MNAV_NODISCARD static inline bool mnavOutsideCluster(const mnavSearch* s, int32_t slot)
+{
+    return s->clusterOf != nullptr && s->clusterOf[slot] != s->cluster;
+}
+
 // A flight search in progress, in plain data so that the
 // context keeps it between slices: the volume and its commits when it
 // began, the end, what stopped ways on, and the nodes found. A search
