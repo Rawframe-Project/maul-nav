@@ -103,7 +103,7 @@ pkg-config knows it as `maul-nav`. Your own code can be C17 or C++17.
 | Flight volumes and flow fields next to the navmesh | A demo app to load a level and tune the bake by eye |
 | A C API with a named limit on every search | Source that builds with a C++98 compiler |
 
-Speed is close, and Detour has the lead. On the two scenes measured, a Maul Nav search takes 7% and 16% more processor cycles than Detour's on x86-64, and between 4% less and 13% more time on Apple silicon. Its paths there come out about 1% shorter; [how the search works](docs/internals/queries.md#the-a-search) explains why. CI also bakes four scenes with both libraries and checks that agents can reach the same places by paths of matching length.
+Detour's search is still a little faster, and Maul Nav's paths come out slightly shorter; [how the search works](docs/internals/queries.md#the-a-search) has the measurements and the reason. CI also bakes four scenes with both libraries and checks that agents can reach the same places by paths of matching length.
 
 ## What is inside
 
