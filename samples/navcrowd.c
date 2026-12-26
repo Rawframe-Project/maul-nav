@@ -5,16 +5,17 @@
 // 32 m by 32 m split by two blocks around a corridor 4 m wide is baked
 // into one tile, and two groups of eight agents cross it from opposite
 // walls, meeting head on in the corridor. Each step, every agent's
-// corridor gives its corners, mnavSteer the velocity it wants, mnavAvoidance_Avoid
-// a velocity clear of the others and of the walls near them, which
-// mnavQuery_FindWalls finds on the navmesh, the host limits the change by an
-// acceleration and moves the agent along the surface with
-// mnavQuery_MoveCorridor. Prints how close any two came and how far the moves
-// fell short of where agents meant to go, pressed against walls; returns
-// 0 when every agent arrives, no two overlapping by more than 5 cm (in a
-// packed corridor avoidance keeps clear of the walls first and gives way
-// between agents) and the moves falling short by under half a meter in
-// all. Without the walls, the agents press over 20 m into them.
+// corridor gives its corners, mnavSteer the velocity it wants, which the
+// host brings within an acceleration of the agent's velocity,
+// mnavAvoidance_Avoid a velocity clear of the others and of the walls near
+// them, which mnavQuery_FindWalls finds on the navmesh, and the host moves
+// the agent at it along the surface with mnavQuery_MoveCorridor. Prints how
+// close any two came and how far the moves fell short of where agents
+// meant to go, pressed against walls; returns 0 when every agent arrives,
+// no two overlapping by more than 5 cm (in a packed corridor avoidance
+// keeps clear of the walls first and gives way between agents) and the
+// moves falling short by under half a meter in all. Without the walls, the
+// agents press over 20 m into them.
 
 #include "maul-nav/avoidance.h"
 #include "maul-nav/bake.h"
@@ -157,6 +158,19 @@ static void Start(mnavQuery* query, const mnavNavmesh* navmesh)
     }
 }
 
+// A wanted velocity brought within the acceleration of the agent's own.
+// Limited before avoidance, not after: a velocity avoidance gives keeps
+// clear of the others only when it is applied whole.
+static mnavVec2 Accelerate(mnavVec2 velocity, mnavVec3 wanted)
+{
+    double dx = (double)wanted.x - (double)velocity.x;
+    double dz = (double)wanted.z - (double)velocity.y;
+    double change = sqrt(dx * dx + dz * dz);
+    double most = ACCELERATION * STEP;
+    double t = change > most ? most / change : 1.0;
+    return (mnavVec2){(float)((double)velocity.x + dx * t), (float)((double)velocity.y + dz * t)};
+}
+
 // Each agent's preferred velocity from its corners; returns how many
 // have arrived.
 static int32_t Steer(mnavQuery* query, const mnavNavmesh* navmesh)
@@ -174,8 +188,7 @@ static int32_t Steer(mnavQuery* query, const mnavNavmesh* navmesh)
         Check(mnavSteer(&corners, &def, &steering), "steer");
         s_walkers[i].arrived = steering.state == mnav_steerArrived;
         arrived += s_walkers[i].arrived ? 1 : 0;
-        s_agents[i].preferred =
-            (mnavVec2){(float)(steering.velocity.x), (float)(steering.velocity.z)};
+        s_agents[i].preferred = Accelerate(s_agents[i].velocity, steering.velocity);
     }
     return arrived;
 }
@@ -248,22 +261,16 @@ static int32_t GatherWalls(mnavObstacle* obstacles, mnavPos2 (*ends)[2])
     return count;
 }
 
-// Moves each agent at its avoided velocity, its change limited by the
-// acceleration, along the surface; returns how far the moves fell short
-// of where the agents meant to go, pressed against walls.
+// Moves each agent at its avoided velocity along the surface; returns how
+// far the moves fell short of where the agents meant to go, pressed
+// against walls.
 static double Move(mnavQuery* query, const mnavNavmesh* navmesh, const mnavVec2* velocities)
 {
     double pressed = 0.0;
     for (int32_t i = 0; i < AGENTS; ++i)
     {
         mnavAgent* a = &s_agents[i];
-        double dx = (double)velocities[i].x - (double)a->velocity.x;
-        double dz = (double)velocities[i].y - (double)a->velocity.y;
-        double change = sqrt(dx * dx + dz * dz);
-        double most = ACCELERATION * STEP;
-        double t = change > most ? most / change : 1.0;
-        a->velocity = (mnavVec2){(float)((double)a->velocity.x + dx * t),
-                                 (float)((double)a->velocity.y + dz * t)};
+        a->velocity = velocities[i];
         mnavCorridor* c = &s_walkers[i].corridor;
         mnavPos3 wanted = {c->position.x + (double)a->velocity.x * STEP, c->position.y,
                            c->position.z + (double)a->velocity.y * STEP};

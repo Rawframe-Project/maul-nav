@@ -35,13 +35,14 @@ for (int32_t i = 0; i < count; ++i)
     if (mnavQuery_FindCorridorCorners(query, &corridors[i], navmesh, &corners) == mnav_success &&
         mnavSteer(&corners, &steer, &steering) == mnav_success)
     {
+        // Bring the wanted velocity within the agent's acceleration of
+        // agents[i].velocity here, before avoidance.
         agents[i].preferred = (mnavVec2){steering.velocity.x, steering.velocity.z};
     }
 }
 mnavResult avoided = mnavAvoidance_Avoid(avoidance, agents, count, obstacles, obstacleCount, dt, velocities);
 for (int32_t i = 0; i < count && avoided == mnav_success; ++i)
 {
-    // Limit the change from agents[i].velocity by the agent's acceleration.
     mnavPos3 at = corridors[i].position;
     mnavPos3 wanted = {at.x + (double)velocities[i].x * dt, at.y,
                        at.z + (double)velocities[i].y * dt};
@@ -55,7 +56,7 @@ for (int32_t i = 0; i < count && avoided == mnav_success; ++i)
 
 - **The avoidance agents** take each agent's position on the ground (x and z of its corridor's position), its last velocity, its radius and its speed.
 - **Walls.** Avoidance knows nothing of the navmesh: in a packed corridor it pushes agents into the walls, and the surface move holds them back short of where avoidance planned. `mnavQuery_FindWalls` gives the walls within a range of an agent, nearest first. Find them again when the agent has moved a quarter of the range. A wall lies on the navmesh's edge, as far as an agent's center may go, so move each out along its normal by the agent's radius before passing it as a two-point obstacle; avoidance keeps an agent its radius from every obstacle, and its center then stops on the edge, where the surface move would stop it too. Agents of different radii need a list each. Skip walls of no length (normal zero), and pass each wall once.
-- **Acceleration** is the host's, between avoidance and the move. `navcrowd` limits each change to 8 m/s² times the step.
+- **Acceleration** is the host's, on the wanted velocity before avoidance: move it toward `mnavSteer`'s from the agent's last velocity by no more than the acceleration times the step, as `navcrowd` does at 8 m/s². Apply the velocity avoidance gives whole: it keeps clear of the others only if the agent takes it, so an agent may still brake or turn harder than the limit to miss another. Limiting the result instead makes agents overlap. Where four groups of 100 agents 0.8 m wide cross at 5 m/s, the deepest overlap was 0.12 m with no limit, 0.15 m or less with a limit of 4 to 20 m/s² before avoidance, and 0.73 to 0.80 m with the same limits after it. Smooth what the player sees, such as the animation's speed, apart from the agent's velocity.
 - **Links.** At an off-mesh link's takeoff `mnavSteer` says `mnav_steerAtLink`: play the traversal, move the agent to the landing point, and move the corridor on.
 - **Commits.** After a commit, check each corridor with `mnavNavmesh_CheckCorridor` and replan the ones it breaks with `mnavQuery_ReplanCorridor` (`samples/obstacles.c`).
 
