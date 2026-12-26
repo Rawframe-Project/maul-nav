@@ -70,7 +70,7 @@ const mnavBakeVolume crate = {ring, 4, -1.0f, 2.0f, mnav_volumeExclude, 0};
 mnavResult rebuilt = mnavBaker_RebuildTile(baker, cache, tileX, tileZ, &crate, 1, &report);
 ```
 
-- A rebuilt tile is, to the byte, the tile `mnavBaker_BakeTile` bakes from the same input with the obstacles added to its volumes, in about a third of the time. Copy it out with `mnavBaker_CopyTile` and replace the tile in a navmesh of `mnav_tierDynamic`.
+- A rebuilt tile is, to the byte, the tile `mnavBaker_BakeTile` bakes from the same input with the obstacles added to its volumes, in half to two thirds of the time: the fewer triangles a bake of the tile reads, the less a rebuild saves. Copy it out with `mnavBaker_CopyTile` and replace the tile in a navmesh of `mnav_tierDynamic`.
 - A cached bake that fails, for a NULL argument too, leaves nothing cached for the tile, and a rebuild of it is `mnav_errorNotLoaded` until a cached bake succeeds. Only a busy refusal leaves the cache as it was.
 - A rebuild applies the cached volumes and the obstacles it is given, so pass every obstacle on the tile each time; rebuild with none to clear them.
 - An obstacle reaches the tiles its ring touches, widened by a tile's border: the agent's radius rounded up to whole cells, and three cells more. Rebuild each of them.
