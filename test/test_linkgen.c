@@ -438,22 +438,22 @@ static void TestNoRadius(void)
 }
 
 // Two platforms 4 m up over two 16 m tiles along X, z from 2 to 14, the
-// near one's ledge at x = ledge and the far one from 2 m past it. With a
-// bridge, a strip at z below 8 fills the gap.
-static mnavTriangleMesh Ledges(float ledge, bool bridge)
+// near one's ledge at x = ledge and the far one from 2 m past it. A bridge
+// fills the gap from z = 2 to the one given, 0 for none.
+static mnavTriangleMesh Ledges(float ledge, float bridge)
 {
     static mnavVec3 vertices[12];
     static const int32_t indices[18] = {0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11};
     const float x[3][2] = {{2.0f, ledge}, {ledge + 2.0f, 30.0f}, {ledge, ledge + 2.0f}};
     for (int32_t q = 0; q < 3; ++q)
     {
-        float far = q == 2 ? 8.0f : 14.0f;
+        float far = q == 2 ? bridge : 14.0f;
         vertices[4 * q] = (mnavVec3){x[q][0], 4.0f, 2.0f};
         vertices[4 * q + 1] = (mnavVec3){x[q][0], 4.0f, far};
         vertices[4 * q + 2] = (mnavVec3){x[q][1], 4.0f, far};
         vertices[4 * q + 3] = (mnavVec3){x[q][1], 4.0f, 2.0f};
     }
-    return (mnavTriangleMesh){vertices, 12, indices, bridge ? 6 : 4, nullptr};
+    return (mnavTriangleMesh){vertices, 12, indices, bridge > 0.0f ? 6 : 4, nullptr};
 }
 
 typedef struct LedgeWorld
@@ -532,8 +532,8 @@ static void TestLedgeOnTileSide(void)
     for (int32_t i = 0; i < 3; ++i)
     {
         LedgeWorld w = LedgeBegin();
-        LedgeTile(&w, 0, Ledges(ledges[i], false));
-        LedgeTile(&w, 1, Ledges(ledges[i], false));
+        LedgeTile(&w, 0, Ledges(ledges[i], 0.0f));
+        LedgeTile(&w, 1, Ledges(ledges[i], 0.0f));
         found[i] = LedgeGenerate(&w, &def);
         printf("ledge at %.2f: jumps out %d, back %d\n", (double)ledges[i], found[i].out,
                found[i].back);
@@ -553,13 +553,13 @@ static void TestLedgeAsTilesChange(void)
     // The bridge is a short way round; every jump is kept.
     def.detour = 0.0f;
     LedgeWorld w = LedgeBegin();
-    LedgeTile(&w, 0, Ledges(16.75f, false));
+    LedgeTile(&w, 0, Ledges(16.75f, 0.0f));
     LedgeLinks links = LedgeGenerate(&w, &def);
     CHECK(links.out == 0 && links.back == 0, "no tile across: not known to be open");
-    LedgeTile(&w, 1, Ledges(16.75f, false));
+    LedgeTile(&w, 1, Ledges(16.75f, 0.0f));
     LedgeLinks apart = LedgeGenerate(&w, &def);
     CHECK(apart.out > 5 && apart.back > 5, "a tile across that joins nothing");
-    LedgeTile(&w, 1, Ledges(16.75f, true));
+    LedgeTile(&w, 1, Ledges(16.75f, 8.0f));
     links = LedgeGenerate(&w, &def);
     printf("a tile that joins a part of the side: jumps out %d, back %d\n", links.out, links.back);
     CHECK(links.out > 0 && links.out < apart.out, "a tile that joins a part of the side");
@@ -567,13 +567,62 @@ static void TestLedgeAsTilesChange(void)
     {
         CHECK(s_links[i].start.x > 16.0 || s_links[i].start.z > 7.0, "none out where it joins");
     }
+    LedgeTile(&w, 1, Ledges(16.75f, 14.0f));
+    links = LedgeGenerate(&w, &def);
+    CHECK(links.out == 0 && links.back == 0, "a tile that joins the whole side");
     CHECK(mnavNavmesh_StageTileRemoval(w.navmesh, 1, 0) == mnav_success, "staged");
     links = LedgeGenerate(&w, &def);
     CHECK(links.out == 0 && links.back == 0, "the tile taken away");
-    LedgeTile(&w, 1, Ledges(16.75f, false));
+    LedgeTile(&w, 1, Ledges(16.75f, 0.0f));
     links = LedgeGenerate(&w, &def);
     CHECK(links.out == apart.out && links.back == apart.back, "and built anew");
     LedgeEnd(&w);
+}
+
+// The same two tiles built in different orders, so in different slots:
+// the same links, bit for bit.
+static void TestLedgeInAnyOrder(void)
+{
+    mnavLinkGenDef def = mnavDefaultLinkGenDef();
+    def.jumpMax = 4.0f;
+    const float bridges[2] = {0.0f, 8.0f};
+    static mnavLinkDef first[LINKS];
+    for (int32_t b = 0; b < 2; ++b)
+    {
+        // Together; tile 0 first; tile 1 first; and tile 0 taken away and
+        // built anew beside a tile 1 that joined the whole side before.
+        LedgeLinks expected = {0, 0};
+        for (int32_t order = 0; order < 4; ++order)
+        {
+            LedgeWorld w = LedgeBegin();
+            if (order == 3)
+            {
+                LedgeTile(&w, 1, Ledges(16.75f, 14.0f));
+                LedgeTile(&w, 0, Ledges(16.75f, 14.0f));
+                (void)LedgeGenerate(&w, &def);
+                CHECK(mnavNavmesh_StageTileRemoval(w.navmesh, 0, 0) == mnav_success, "staged");
+                (void)LedgeGenerate(&w, &def);
+            }
+            // The scene has one set of vertices: made after the one above.
+            const mnavTriangleMesh mesh = Ledges(16.75f, bridges[b]);
+            LedgeTile(&w, order < 2 ? 0 : 1, mesh);
+            if (order != 0)
+            {
+                (void)LedgeGenerate(&w, &def);
+            }
+            LedgeTile(&w, order < 2 ? 1 : 0, mesh);
+            LedgeLinks links = LedgeGenerate(&w, &def);
+            if (order == 0)
+            {
+                expected = links;
+                memcpy(first, s_links, sizeof(first));
+            }
+            CHECK(links.out > 0 && links.out == expected.out && links.back == expected.back &&
+                      SameLinks(s_links, first, links.out + links.back),
+                  "the same links in any order of building");
+            LedgeEnd(&w);
+        }
+    }
 }
 
 int main(void)
@@ -587,5 +636,6 @@ int main(void)
     TestNoRadius();
     TestLedgeOnTileSide();
     TestLedgeAsTilesChange();
+    TestLedgeInAnyOrder();
     return s_failures == 0 ? 0 : 1;
 }
