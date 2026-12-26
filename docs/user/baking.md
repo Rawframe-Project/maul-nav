@@ -31,6 +31,7 @@ The bytes are the tile: store them as cooked content, and load them into a [navm
 ## Input
 
 - **Triangle meshes** (`mnavTriangleMesh`): vertices, three indices per triangle, and an optional area type per triangle. Area 0 (`mnav_areaNone`) is not walkable and blocks what lies under it; 1 to 63 are walkable kinds that query filters cost and include. Without areas, every triangle is `mnav_areaWalkable`.
+- **Closed meshes are hollow.** Triangles are surfaces, so the inside of a building or a rock is open space. Where a floor inside it, the terrain it stands on included, has the agent's height free above, the bake makes walkable ground there: no path from outside reaches it, but `mnavNavmesh_FindNearest` can snap a point to it and a random point can land on it. Leave it out with an exclude volume (below) over the mesh's footprint, from under the floor to the top.
 - **Terrains** (`mnavTerrain`): heights on a regular grid with an optional area per cell; a cell of `mnav_areaNone` is a hole. A terrain is the compact form of the largest input and bakes to the same tile as the same triangles given as a mesh.
 - **Bake volumes** (`mnavBakeVolume`): a prism on a ring of points with a height range. An exclude volume drops the ground inside, and agents then keep their radius from it as from a wall. When a bake has include volumes, only the ground inside them is kept. An area volume gives the walkable ground inside its area type without shrinking it.
 - **2D outlines** (`mnavOutline`): closed rings of points with an area, for top-down games. `mnavBaker_BakeTile2D` fills the cells a walkable outline holds as a flat floor at height 0; an outline of `mnav_areaNone` cuts an obstruction. The result is an ordinary tile that every query serves.
@@ -69,7 +70,7 @@ const mnavBakeVolume crate = {ring, 4, -1.0f, 2.0f, mnav_volumeExclude, 0};
 mnavResult rebuilt = mnavBaker_RebuildTile(baker, cache, tileX, tileZ, &crate, 1, &report);
 ```
 
-- A rebuilt tile is, to the byte, the tile `mnavBaker_BakeTile` bakes from the same input with the obstacles added to its volumes, in about a third of the time. Copy it out with `mnavBaker_CopyTile` and replace the tile in a navmesh of `mnav_tierDynamic`.
+- A rebuilt tile is, to the byte, the tile `mnavBaker_BakeTile` bakes from the same input with the obstacles added to its volumes, in half to two thirds of the time: the fewer triangles a bake of the tile reads, the less a rebuild saves. Copy it out with `mnavBaker_CopyTile` and replace the tile in a navmesh of `mnav_tierDynamic`.
 - A cached bake that fails, for a NULL argument too, leaves nothing cached for the tile, and a rebuild of it is `mnav_errorNotLoaded` until a cached bake succeeds. Only a busy refusal leaves the cache as it was.
 - A rebuild applies the cached volumes and the obstacles it is given, so pass every obstacle on the tile each time; rebuild with none to clear them.
 - An obstacle reaches the tiles its ring touches, widened by a tile's border: the agent's radius rounded up to whole cells, and three cells more. Rebuild each of them.

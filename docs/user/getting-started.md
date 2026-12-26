@@ -18,6 +18,15 @@ ctest --test-dir build
 cmake --install build --prefix "$PWD/package"
 ```
 
+On Windows, in PowerShell or a command prompt with CMake on its path, choose `clang-cl` as Visual Studio's toolset, and name the configuration at each step:
+
+```sh
+cmake -B build -T ClangCL
+cmake --build build --config Release
+ctest --test-dir build -C Release
+cmake --install build --config Release --prefix package
+```
+
 A program finds the installed package with CMake:
 
 ```cmake

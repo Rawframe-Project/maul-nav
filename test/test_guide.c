@@ -240,13 +240,14 @@ static void GuideCrowd(void)
             if (mnavQuery_FindCorridorCorners(query, &corridors[i], navmesh, &corners) == mnav_success &&
                 mnavSteer(&corners, &steer, &steering) == mnav_success)
             {
+                // Bring the wanted velocity within the agent's acceleration of
+                // agents[i].velocity here, before avoidance.
                 agents[i].preferred = (mnavVec2){steering.velocity.x, steering.velocity.z};
             }
         }
         mnavResult avoided = mnavAvoidance_Avoid(avoidance, agents, count, obstacles, obstacleCount, dt, velocities);
         for (int32_t i = 0; i < count && avoided == mnav_success; ++i)
         {
-            // Limit the change from agents[i].velocity by the agent's acceleration.
             mnavPos3 at = corridors[i].position;
             mnavPos3 wanted = {at.x + (double)velocities[i].x * dt, at.y,
                                at.z + (double)velocities[i].y * dt};

@@ -437,6 +437,194 @@ static void TestNoRadius(void)
     mnavDestroyBaker(baker);
 }
 
+// Two platforms 4 m up over two 16 m tiles along X, z from 2 to 14, the
+// near one's ledge at x = ledge and the far one from 2 m past it. A bridge
+// fills the gap from z = 2 to the one given, 0 for none.
+static mnavTriangleMesh Ledges(float ledge, float bridge)
+{
+    static mnavVec3 vertices[12];
+    static const int32_t indices[18] = {0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7, 8, 9, 10, 8, 10, 11};
+    const float x[3][2] = {{2.0f, ledge}, {ledge + 2.0f, 30.0f}, {ledge, ledge + 2.0f}};
+    for (int32_t q = 0; q < 3; ++q)
+    {
+        float far = q == 2 ? bridge : 14.0f;
+        vertices[4 * q] = (mnavVec3){x[q][0], 4.0f, 2.0f};
+        vertices[4 * q + 1] = (mnavVec3){x[q][0], 4.0f, far};
+        vertices[4 * q + 2] = (mnavVec3){x[q][1], 4.0f, far};
+        vertices[4 * q + 3] = (mnavVec3){x[q][1], 4.0f, 2.0f};
+    }
+    return (mnavTriangleMesh){vertices, 12, indices, bridge > 0.0f ? 6 : 4, nullptr};
+}
+
+typedef struct LedgeWorld
+{
+    mnavBaker* baker;
+    mnavNavmesh* navmesh;
+    mnavQuery* query;
+} LedgeWorld;
+
+static LedgeWorld LedgeBegin(void)
+{
+    mnavBakeDef bake = mnavDefaultBakeDef();
+    bake.tileCells = 64;
+    mnavNavmeshDef meshDef = NavmeshDefFor(&bake);
+    meshDef.tier = mnav_tierDynamic;
+    LedgeWorld w = {nullptr, nullptr, Query()};
+    CHECK(mnavCreateBaker(&bake, &w.baker).result == mnav_success &&
+              mnavCreateNavmesh(&meshDef, &w.navmesh).result == mnav_success,
+          "a baker and a navmesh");
+    return w;
+}
+
+static void LedgeEnd(LedgeWorld* w)
+{
+    mnavDestroyQuery(w->query);
+    mnavDestroyNavmesh(w->navmesh);
+    mnavDestroyBaker(w->baker);
+}
+
+static void LedgeTile(LedgeWorld* w, int32_t x, mnavTriangleMesh mesh)
+{
+    static uint8_t bytes[TILE_CAPACITY];
+    const mnavBakeInput input = {&mesh, 1, nullptr, 0, nullptr, 0, nullptr};
+    size_t size = 0;
+    CHECK(mnavBaker_BakeTile(w->baker, &input, x, 0, nullptr) == mnav_success &&
+              mnavBaker_CopyTile(w->baker, bytes, TILE_CAPACITY, &size) == mnav_success &&
+              mnavNavmesh_StageTile(w->navmesh, bytes, size).result == mnav_success,
+          "a tile baked and staged");
+}
+
+// Commits what is staged and generates over the whole navmesh: the links
+// out from the near ledge and back from the far one.
+typedef struct LedgeLinks
+{
+    int32_t out;
+    int32_t back;
+} LedgeLinks;
+
+static LedgeLinks LedgeGenerate(LedgeWorld* w, const mnavLinkGenDef* def)
+{
+    LedgeLinks links = {0, 0};
+    int32_t count = 0;
+    CHECK(mnavNavmesh_Commit(w->navmesh) == mnav_success &&
+              mnavQuery_GenerateLinks(w->query, w->navmesh, def, nullptr, nullptr, s_links, LINKS,
+                                      &count) == mnav_success,
+          "committed and generated");
+    for (int32_t i = 0; i < count; ++i)
+    {
+        CHECK(s_links[i].kind == mnav_linkJump, "a jump");
+        links.out += s_links[i].start.x < s_links[i].end.x ? 1 : 0;
+        links.back += s_links[i].start.x > s_links[i].end.x ? 1 : 0;
+    }
+    return links;
+}
+
+// The walkable ground ends an agent's radius, 0.5 m, inside a ledge. At
+// 16.75 what reaches past the tile side at x = 16 is too thin to keep, so
+// the ground ends exactly on that side, where the tile across joins
+// nothing. The jumps out are those of a ledge short of it.
+static void TestLedgeOnTileSide(void)
+{
+    mnavLinkGenDef def = mnavDefaultLinkGenDef();
+    def.jumpMax = 4.0f;
+    const float ledges[3] = {16.25f, 16.5f, 16.75f};
+    LedgeLinks found[3];
+    for (int32_t i = 0; i < 3; ++i)
+    {
+        LedgeWorld w = LedgeBegin();
+        LedgeTile(&w, 0, Ledges(ledges[i], 0.0f));
+        LedgeTile(&w, 1, Ledges(ledges[i], 0.0f));
+        found[i] = LedgeGenerate(&w, &def);
+        printf("ledge at %.2f: jumps out %d, back %d\n", (double)ledges[i], found[i].out,
+               found[i].back);
+        LedgeEnd(&w);
+    }
+    CHECK(found[1].out > 5 && found[1].out == found[1].back && found[0].out == found[1].out &&
+              found[2].out == found[1].out,
+          "as many jumps out as back, wherever the tile side is");
+}
+
+// The same ledge as the tile across comes and goes: open only while a tile
+// is there that joins nothing, and only where it joins nothing.
+static void TestLedgeAsTilesChange(void)
+{
+    mnavLinkGenDef def = mnavDefaultLinkGenDef();
+    def.jumpMax = 4.0f;
+    // The bridge is a short way round; every jump is kept.
+    def.detour = 0.0f;
+    LedgeWorld w = LedgeBegin();
+    LedgeTile(&w, 0, Ledges(16.75f, 0.0f));
+    LedgeLinks links = LedgeGenerate(&w, &def);
+    CHECK(links.out == 0 && links.back == 0, "no tile across: not known to be open");
+    LedgeTile(&w, 1, Ledges(16.75f, 0.0f));
+    LedgeLinks apart = LedgeGenerate(&w, &def);
+    CHECK(apart.out > 5 && apart.back > 5, "a tile across that joins nothing");
+    LedgeTile(&w, 1, Ledges(16.75f, 8.0f));
+    links = LedgeGenerate(&w, &def);
+    printf("a tile that joins a part of the side: jumps out %d, back %d\n", links.out, links.back);
+    CHECK(links.out > 0 && links.out < apart.out, "a tile that joins a part of the side");
+    for (int32_t i = 0; i < links.out + links.back; ++i)
+    {
+        CHECK(s_links[i].start.x > 16.0 || s_links[i].start.z > 7.0, "none out where it joins");
+    }
+    LedgeTile(&w, 1, Ledges(16.75f, 14.0f));
+    links = LedgeGenerate(&w, &def);
+    CHECK(links.out == 0 && links.back == 0, "a tile that joins the whole side");
+    CHECK(mnavNavmesh_StageTileRemoval(w.navmesh, 1, 0) == mnav_success, "staged");
+    links = LedgeGenerate(&w, &def);
+    CHECK(links.out == 0 && links.back == 0, "the tile taken away");
+    LedgeTile(&w, 1, Ledges(16.75f, 0.0f));
+    links = LedgeGenerate(&w, &def);
+    CHECK(links.out == apart.out && links.back == apart.back, "and built anew");
+    LedgeEnd(&w);
+}
+
+// The same two tiles built in different orders, so in different slots:
+// the same links, bit for bit.
+static void TestLedgeInAnyOrder(void)
+{
+    mnavLinkGenDef def = mnavDefaultLinkGenDef();
+    def.jumpMax = 4.0f;
+    const float bridges[2] = {0.0f, 8.0f};
+    static mnavLinkDef first[LINKS];
+    for (int32_t b = 0; b < 2; ++b)
+    {
+        // Together; tile 0 first; tile 1 first; and tile 0 taken away and
+        // built anew beside a tile 1 that joined the whole side before.
+        LedgeLinks expected = {0, 0};
+        for (int32_t order = 0; order < 4; ++order)
+        {
+            LedgeWorld w = LedgeBegin();
+            if (order == 3)
+            {
+                LedgeTile(&w, 1, Ledges(16.75f, 14.0f));
+                LedgeTile(&w, 0, Ledges(16.75f, 14.0f));
+                (void)LedgeGenerate(&w, &def);
+                CHECK(mnavNavmesh_StageTileRemoval(w.navmesh, 0, 0) == mnav_success, "staged");
+                (void)LedgeGenerate(&w, &def);
+            }
+            // The scene has one set of vertices: made after the one above.
+            const mnavTriangleMesh mesh = Ledges(16.75f, bridges[b]);
+            LedgeTile(&w, order < 2 ? 0 : 1, mesh);
+            if (order != 0)
+            {
+                (void)LedgeGenerate(&w, &def);
+            }
+            LedgeTile(&w, order < 2 ? 1 : 0, mesh);
+            LedgeLinks links = LedgeGenerate(&w, &def);
+            if (order == 0)
+            {
+                expected = links;
+                memcpy(first, s_links, sizeof(first));
+            }
+            CHECK(links.out > 0 && links.out == expected.out && links.back == expected.back &&
+                      SameLinks(s_links, first, links.out + links.back),
+                  "the same links in any order of building");
+            LedgeEnd(&w);
+        }
+    }
+}
+
 int main(void)
 {
     mnavNavmesh* navmesh = Load();
@@ -446,5 +634,8 @@ int main(void)
     TestPathThroughLinks(navmesh);
     mnavDestroyNavmesh(navmesh);
     TestNoRadius();
+    TestLedgeOnTileSide();
+    TestLedgeAsTilesChange();
+    TestLedgeInAnyOrder();
     return s_failures == 0 ? 0 : 1;
 }
