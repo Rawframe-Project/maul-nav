@@ -443,6 +443,40 @@ static Span SpanOf(const mnavPolyMesh* mesh, const mnavPolygon* polygon, int32_t
     return (Span){alongZ ? a->z : a->x, alongZ ? b->z : b->x, a->y, b->y};
 }
 
+double mnavSideReach(const mnavNavmesh* navmesh, const mnavTile* tile, int32_t polygon, int32_t j,
+                     uint64_t areas, double from, double* next)
+{
+    const mnavPolygon* own = &tile->mesh.polygons[polygon];
+    Span edge = SpanOf(&tile->mesh, own, j, own->sides[j]);
+    double au = (double)edge.u0;
+    double bu = (double)edge.u1;
+    double reach = from;
+    *next = 1.0;
+    for (int32_t l = tile->firstLink[polygon]; l < tile->firstLink[polygon + 1]; ++l)
+    {
+        const mnavLink* link = &tile->links[l];
+        const mnavTile* target = navmesh->slots[link->target.slot - 1].tile;
+        mnavAreaType area = target->mesh.polygons[link->target.polygon].area;
+        if (link->edge != j || area >= MNAV_AREA_TYPES || ((areas >> area) & 1u) == 0)
+        {
+            continue;
+        }
+        double t0 = ((double)link->low - au) / (bu - au);
+        double t1 = ((double)link->high - au) / (bu - au);
+        double low = t0 < t1 ? t0 : t1;
+        double high = t0 < t1 ? t1 : t0;
+        if (low <= from && high > reach)
+        {
+            reach = high;
+        }
+        else if (low > from && low < *next)
+        {
+            *next = low;
+        }
+    }
+    return reach;
+}
+
 // Whether two edges' heights at u, each interpolated along its edge, lie
 // within step of each other, compared exactly.
 MNAV_NODISCARD static bool CloseAt(const Span* a, const Span* b, int64_t u, int64_t step)

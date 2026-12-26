@@ -196,6 +196,24 @@ static inline void mnavAcross(int32_t side, int32_t* x, int32_t* z, int32_t* fac
     *facing = side <= 2 ? side + 2 : side - 2;
 }
 
+// The point a fraction t of the way from a to b, a and b themselves at
+// the ends.
+static inline mnavPos3 mnavBetween(mnavPos3 a, mnavPos3 b, double t)
+{
+    if (t >= 1.0)
+    {
+        return b;
+    }
+    return (mnavPos3){a.x + t * (b.x - a.x), a.y + t * (b.y - a.y), a.z + t * (b.z - a.z)};
+}
+
+// How far the links across a polygon's side edge j cover it on from a
+// point, as fractions of the edge from its first vertex: the point itself
+// when none covers it, and then *next is where the next one starts (1 when
+// none does). Only links into an area of the set, a bit each, count.
+double mnavSideReach(const mnavNavmesh* navmesh, const mnavTile* tile, int32_t polygon, int32_t j,
+                     uint64_t areas, double from, double* next);
+
 mnavFrame mnavFrameOf(const mnavNavmesh* navmesh, int32_t x, int32_t z);
 
 // Whether a polygon id names a polygon of the navmesh now:
