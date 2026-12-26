@@ -21,7 +21,7 @@ A steel plate drops into the busiest gate of a station. Maul Nav rebuilds the 4 
 
 <img src="docs/media/same-bits.webp" width="100%" alt="Three copies of a crowded crossing, seen from high above. The first two, on one worker and on eight, stay identical. In the third, where one person started a millimeter to the side, people turn orange as they leave the places they had in the first.">
 
-Three runs of one crowd. The first uses one worker. The second uses eight and gets the people in a shuffled order: everyone walks in the same place, and the two hashes agree at every tick. In the third, one person was moved by 1 mm. People turn orange when they are more than 25 cm from where they walk in the first run, and after 10 seconds that is 208 of 281.
+Three runs of one crowd. The first uses one worker. The second uses eight and gets the people in a shuffled order: everyone walks in the same place, and the two hashes agree at every tick. In the third, one person was moved by 1 mm. People turn orange when they are more than 25 cm from where they walk in the first run, and after 10 seconds that is 208 of 281. The library computed every step, and Blender drew the three crossings.
 
 Crowds are that sensitive, so two machines agree only if every bit agrees. With Maul Nav they do. A server and its clients agree on every path without sending any, a replay stays true, and a bug happens again when you ask it to.
 
@@ -37,6 +37,8 @@ Crowds are that sensitive, so two machines agree only if every bit agrees. With 
 <td width="50%"><img src="docs/media/fliers.webp" width="100%" alt="Paper planes cross a dark course. An orange line shows the way of one of them: over a wall, under a bridge and past a tower, 46 meters long."><br><b>Fliers.</b> Paths through open air or water: over a wall, under a bridge, around a tower.</td>
 </tr>
 </table>
+
+The ways and steps in these four come from the library, and a small program drew them.
 
 ## From triangles to a path
 
@@ -93,7 +95,7 @@ pkg-config knows it as `maul-nav`. Your own code can be C17 or C++17.
 
 ## Maul Nav or Recast?
 
-[Recast and Detour](https://github.com/recastnavigation/recastnavigation) set the standard for navmeshes in games, and Maul Nav follows the same idea: turn triangles into voxels, then voxels into polygons.
+[Recast and Detour](https://github.com/recastnavigation/recastnavigation/tree/9f4ce64458dfae86e1239c525ddc219c4e9e06f1) set the standard for navmeshes in games, and Maul Nav follows the same idea: turn triangles into voxels, then voxels into polygons. The comparison is with their commit `9f4ce64`, which is newer than release 1.6.0.
 
 | Choose Maul Nav if you need | Choose Recast and Detour if you need |
 |---|---|
