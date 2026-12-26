@@ -26,22 +26,16 @@ Three limits to look at when updating:
 - A query context takes 4 more bytes a node of its limit, 32 KB at the
   default 8,192 nodes.
 
-On the plaza and the open country of the differential harness, a path
-search retires 20% and 23% fewer instructions on x86-64 than in 1.7.2,
-and the corners of a corridor 33% and 35% fewer. On Apple silicon a
-search of the open country is faster too, and one of the plaza takes
-about the time it took.
+On the plaza and the open country of the differential harness, the
+search behind a path (`mnavQuery_CheckReachable`) retires 20% and 23%
+fewer instructions on x86-64 than in 1.7.2, and the corners of a
+corridor 33% and 35% fewer. A whole `mnavQuery_FindPath`, which also
+pulls the path tight, retires about 14% fewer on the plaza. On Apple
+silicon the search is faster on the open country too, and on the plaza
+takes about the time it took.
 
 ### Fixed
 
-- `mnavQuery_GenerateLinks` samples the parts of a tile side that no
-  polygon of the tile across joins. It skipped every edge on a tile
-  side, so a ledge whose walkable ground ends exactly there got no jumps
-  or drops out, only the ones back. A side with no tile across it still
-  gives none, since what lies past it is not known. When a tile comes,
-  goes or is replaced, remove the links generated around it and commit
-  before generating again
-  ([#456](https://github.com/Rawframe-Project/maul-nav/pull/456)).
 - The crowd guide, the comment of `mnavSteer` and the `navcrowd` sample
   limit an agent's acceleration on its preferred velocity, before
   avoidance. They limited the velocity avoidance gave, which in a dense
@@ -58,6 +52,14 @@ about the time it took.
 
 ### Changed
 
+- `mnavQuery_GenerateLinks` samples the parts of a tile side that no
+  polygon of the tile across joins. It skipped every edge on a tile
+  side, so a ledge whose walkable ground ends exactly there got no jumps
+  or drops out, only the ones back. A side with no tile across it still
+  gives none, since what lies past it is not known. When a tile comes,
+  goes or is replaced, remove the links generated around it and commit
+  before generating again
+  ([#456](https://github.com/Rawframe-Project/maul-nav/pull/456)).
 - `mnavQuery_FindPath`, its sliced form, `mnavQuery_CheckReachable` and
   every search built on them do less work for each node: a tile notes its
   polygons' shared edges and its place when it is staged, and a side edge
