@@ -5,6 +5,78 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.8.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.2...v1.8.0) (2026-12-26)
+
+This release generates links from ledges that end on a tile side, and
+makes path searches and corridor corners cheaper. Generated links are
+the one change of results: a navmesh whose ground ends exactly on a tile
+side may give more of them. Every tile, path, corridor, field and
+velocity is the same as 1.7.2's, bit for bit, and tiles and flight tiles
+baked by 1.7.2 still load, as do links a host stored. No header type
+changes, but a program built against 1.7.2's headers must be rebuilt, as
+for any minor release.
+
+Three limits to look at when updating:
+
+- More generated links can fill a buffer that was just large enough, and
+  `mnavQuery_GenerateLinks` then returns `mnav_errorCapacity`. Staged,
+  they can pass a navmesh's `limits.links` that was just large enough.
+- A loaded tile takes 6 more bytes a polygon, counted against the
+  navmesh's memory limit.
+- A query context takes 4 more bytes a node of its limit, 32 KB at the
+  default 8,192 nodes.
+
+On the plaza and the open country of the differential harness, the
+search behind a path (`mnavQuery_CheckReachable`) retires 20% and 23%
+fewer instructions on x86-64 than in 1.7.2, and the corners of a
+corridor 33% and 35% fewer. A whole `mnavQuery_FindPath`, which also
+pulls the path tight, retires about 14% fewer on the plaza. On Apple
+silicon the search is faster on the open country too, and on the plaza
+takes about the time it took.
+
+### Fixed
+
+- The crowd guide, the comment of `mnavSteer` and the `navcrowd` sample
+  limit an agent's acceleration on its preferred velocity, before
+  avoidance. They limited the velocity avoidance gave, which in a dense
+  crossing let agents 0.8 m wide overlap by more than 0.7 m; limited
+  before, they stay within 0.15 m. A host that followed the guide should
+  move its limit
+  ([#456](https://github.com/Rawframe-Project/maul-nav/pull/456)).
+- The guides give what was measured: rebuilding a cached tile takes half
+  to two thirds of a bake's time, not a third, and fliers among obstacles
+  need more search nodes than the default. They also say that the bake
+  makes walkable ground inside a closed mesh tall enough to stand in, and
+  how to build on Windows
+  ([#456](https://github.com/Rawframe-Project/maul-nav/pull/456)).
+
+### Changed
+
+- `mnavQuery_GenerateLinks` samples the parts of a tile side that no
+  polygon of the tile across joins. It skipped every edge on a tile
+  side, so a ledge whose walkable ground ends exactly there got no jumps
+  or drops out, only the ones back. A side with no tile across it still
+  gives none, since what lies past it is not known. When a tile comes,
+  goes or is replaced, remove the links generated around it and commit
+  before generating again
+  ([#456](https://github.com/Rawframe-Project/maul-nav/pull/456)).
+- `mnavQuery_FindPath`, its sliced form, `mnavQuery_CheckReachable` and
+  every search built on them do less work for each node: a tile notes its
+  polygons' shared edges and its place when it is staged, and a side edge
+  looks its neighbor tile up only when no link leads there
+  ([#445](https://github.com/Rawframe-Project/maul-nav/pull/445)); a
+  navmesh with no off-mesh links is not searched for them
+  ([#447](https://github.com/Rawframe-Project/maul-nav/pull/447)); a
+  search takes its nodes out of the context again without finding each
+  one, so the next search has nothing to clear
+  ([#448](https://github.com/Rawframe-Project/maul-nav/pull/448)); and a
+  way to a node already closed is measured only near the length limit,
+  which saves time on x86-64 and costs some on Apple silicon
+  ([#452](https://github.com/Rawframe-Project/maul-nav/pull/452)).
+- `mnavQuery_FindCorridorCorners` finds each portal of the corridor once.
+  It used to find every portal twice, to check the corridor and then to
+  pull it ([#443](https://github.com/Rawframe-Project/maul-nav/pull/443)).
+
 ## [1.7.2](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.1...v1.7.2) (2026-12-05)
 
 This release fixes two more refusals that left state their
