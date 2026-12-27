@@ -134,4 +134,9 @@ Issues are welcome. Pull requests are accepted for issues a maintainer has appro
 
 ## License
 
-[MIT](LICENSE). The library uses no outside code.
+Maul Nav is under the [MIT license](LICENSE). Some of its source files are altered versions of other projects' code and stay under those projects' licenses too. Each says at its top what is theirs and what is ours:
+
+- The avoidance follows [RVO2](https://github.com/snape/RVO2) and [RVO2-3D](https://github.com/snape/RVO2-3D), copyright 2008 University of North Carolina at Chapel Hill, under the [Apache License 2.0](LICENSES/Apache-2.0-rvo2.txt).
+- Most stages of the navmesh bake, the straight path, the walk along the surface, the corridor, the wall search, steering and the polygon tree follow [Recast and Detour](https://github.com/recastnavigation/recastnavigation), copyright 2009 Mikko Mononen, under the [zlib license](LICENSES/Zlib-recastnavigation.txt).
+
+If you pass the library on, as source or inside a program, pass on `LICENSE` and the two texts in [LICENSES/](LICENSES) with it. An installed package has all three in `share/licenses/maul-nav/`.

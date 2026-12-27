@@ -1,6 +1,6 @@
 # Bake
 
-How a tile is made from host geometry, how its bytes are laid out and checked, and the two structures that make many bakes cheaper: the tile index and the tile cache. The entry points are in `src/baker.c`; each stage is a module of its own.
+How a tile is made from host geometry, how its bytes are laid out and checked, and the two structures that make many bakes cheaper: the tile index and the tile cache. The entry points are in `src/baker.c`; each stage is a module of its own. Most stages are altered versions of Recast's, under the zlib license; [where the code comes from](overview.md#where-the-code-comes-from) lists them.
 
 ## Contents
 
