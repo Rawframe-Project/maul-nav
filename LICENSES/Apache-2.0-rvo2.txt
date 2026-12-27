@@ -2,6 +2,20 @@ RVO2, https://github.com/snape/RVO2
 RVO2-3D, https://github.com/snape/RVO2-3D
 Copyright 2008 University of North Carolina at Chapel Hill
 
+The source files of both name their authors:
+
+Jur van den Berg, Stephen J. Guy, Jamie Snape, Ming C. Lin, Dinesh Manocha
+Dept. of Computer Science
+201 S. Columbia St.
+Frederick P. Brooks, Jr. Computer Science Bldg.
+Chapel Hill, N.C. 27599-3175
+United States of America
+
+https://gamma.cs.unc.edu/RVO2/
+
+Both are licensed under the Apache License, Version 2.0, which follows.
+Neither has a NOTICE file.
+
                                 Apache License
                            Version 2.0, January 2004
                         http://www.apache.org/licenses/

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT AND Zlib
 // Copyright (c) 2026 Sirac Ozmen
-// Copyright (c) 2009 Mikko Mononen (Detour)
+// Copyright (c) 2009-2010 Mikko Mononen (Detour)
 //
 // From a search's last node to its corridor and straight path: the funnel
 // algorithm, stretch by stretch between off-mesh links, and within a

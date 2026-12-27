@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT AND Zlib
 // Copyright (c) 2026 Sirac Ozmen
-// Copyright (c) 2009 Mikko Mononen (Recast)
+// Copyright (c) 2009-2010 Mikko Mononen (Recast)
 //
 // Removing the tile-border vertices from a tile's polygons.
 //

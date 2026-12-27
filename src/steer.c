@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT AND Zlib
 // Copyright (c) 2026 Sirac Ozmen
-// Copyright (c) 2009 Mikko Mononen (Detour)
+// Copyright (c) 2009-2010 Mikko Mononen (Detour)
 //
 // Steering along a corridor's corners: a desired velocity on
 // the ground from the corners alone, after Detour's crowd.
