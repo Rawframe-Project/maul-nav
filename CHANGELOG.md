@@ -5,6 +5,13 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.8.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.8.0...v1.8.1) (2026-12-27)
+
+
+### Fixed
+
+* credit the code from RVO2, Recast and Detour ([#459](https://github.com/Rawframe-Project/maul-nav/issues/459)) ([02ebb05](https://github.com/Rawframe-Project/maul-nav/commit/02ebb0505249fe4aabe870f07a20a45c2327e8e5))
+
 ## [1.8.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.2...v1.8.0) (2026-12-26)
 
 This release generates links from ledges that end on a tile side, and
