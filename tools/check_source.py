@@ -52,7 +52,7 @@ MARKERS = re.compile(
     r"|\bintegration audit|\baudit [A-Z]\d|\bred[- ]team|\blesson\b|\bledger\b"
 )
 # Someone's copyright line keeps its years as they wrote them, 2006-2016.
-COPYRIGHT = re.compile(r"//\s*Copyright \(c\) \d{4}")
+COPYRIGHT = re.compile(r"//\s*Copyright (\([cC]\) )?\d{4}")
 TODO = re.compile(r"\b(TODO|FIXME|XXX)\b")
 
 FAMILY_BANS = {
