@@ -5,6 +5,40 @@ Added, Changed, Fixed, Removed and Security. The project uses
 [Semantic Versioning](https://semver.org/). Before 1.0.0, any release
 may change the API, the ABI and the tile formats.
 
+## [1.8.1](https://github.com/Rawframe-Project/maul-nav/compare/v1.8.0...v1.8.1) (2026-12-27)
+
+**If you pass the library on, as source or inside a program, pass on two
+more license texts beside `LICENSE`:** `LICENSES/Apache-2.0-rvo2.txt` and
+`LICENSES/Zlib-recastnavigation.txt`. This goes for every earlier release
+too. None of them contains the texts, and the two files of this release
+fit them all.
+
+24 source files are altered versions of code from RVO2 and RVO2-3D
+(Apache License 2.0) and from Recast and Detour (zlib license). All but
+one have been in the library since 0.0.1; `polygon_tree.c` came with
+1.6.1. They carried only this library's copyright line, and the README
+said that the library uses no outside code. That was false. Both licenses
+allow such use and ask for the notices that were missing.
+
+No code changes: every tile, path, corridor, field and velocity is the
+same as 1.8.0's, bit for bit, and a program built against 1.8.0 needs no
+change.
+
+### Fixed
+
+* Each of the 24 files opens with both copyright lines, both licenses,
+  and what is theirs and what is ours. `LICENSES/` holds the two texts,
+  with RVO2's authors as its source files name them
+  ([#459](https://github.com/Rawframe-Project/maul-nav/issues/459),
+  [#458](https://github.com/Rawframe-Project/maul-nav/issues/458)).
+* `cmake --install` puts `LICENSE` and both texts in
+  `share/licenses/maul-nav/`. It installed no license text before
+  ([#459](https://github.com/Rawframe-Project/maul-nav/issues/459)).
+* The README says what comes from where, and the
+  [overview](https://github.com/Rawframe-Project/maul-nav/blob/v1.8.1/docs/internals/overview.md#where-the-code-comes-from)
+  lists the files
+  ([#459](https://github.com/Rawframe-Project/maul-nav/issues/459)).
+
 ## [1.8.0](https://github.com/Rawframe-Project/maul-nav/compare/v1.7.2...v1.8.0) (2026-12-26)
 
 This release generates links from ledges that end on a tile side, and
