@@ -36,6 +36,8 @@ target_link_libraries(app PRIVATE maul-nav::maul-nav)
 
 or through pkg-config as `maul-nav`. `samples/minimal` is such a program: it checks the linked version, bakes one tile and finds a path across it.
 
+Some of the library's code is altered from RVO2, Recast and Detour. A program that ships with Maul Nav inside ships its license texts too; the package has them in `share/licenses/maul-nav/`, and the repository in `LICENSE` and `LICENSES/`.
+
 | Option | Default | Effect |
 |---|---|---|
 | `MAUL_NAV_BUILD_SHARED` | `OFF` | A shared library instead of a static one. |

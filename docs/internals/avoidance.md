@@ -1,6 +1,6 @@
 # Avoidance
 
-Local avoidance steers agents round each other and round obstacles while they follow paths. Maul Nav uses ORCA (optimal reciprocal collision avoidance) on the ground and its 3D form for fliers. RVO2, the reference library, computes in binary32, orders equal neighbors by its tree's visiting order, has no priority, and stalls agents that meet in perfect symmetry; each of those is changed here.
+Local avoidance steers agents round each other and round obstacles while they follow paths. Maul Nav uses ORCA (optimal reciprocal collision avoidance) on the ground and its 3D form for fliers. RVO2, the reference library, computes in binary32, orders equal neighbors by its tree's visiting order, has no priority, and stalls agents that meet in perfect symmetry; each of those is changed here. The programs, the planes and the obstacle lines are altered versions of RVO2's and RVO2-3D's code, under the Apache License 2.0; [where the code comes from](overview.md#where-the-code-comes-from) lists the files.
 
 ## Contents
 

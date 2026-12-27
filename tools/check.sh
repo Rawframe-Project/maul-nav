@@ -84,7 +84,7 @@ hand_tiles() {
 labels_for() {
     local base
     case "$1" in
-    *.md | LICENSE | .github/* | tools/check*.py | tools/build_docs.py | tools/gen_api.py | tools/*.sh) ;;
+    *.md | LICENSE | LICENSES/* | .github/* | tools/check*.py | tools/build_docs.py | tools/gen_api.py | tools/*.sh) ;;
     docs/user/* | test/test_guide.c) echo guide ;;
     test/test_*.c)
         base=${1#test/test_}

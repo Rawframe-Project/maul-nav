@@ -9,6 +9,7 @@ Maul Nav bakes navmesh and flight tiles from host geometry, loads them as hostil
 - [Defs, limits and versions](#defs-limits-and-versions)
 - [Hostile input and invariants](#hostile-input-and-invariants)
 - [Testing](#testing)
+- [Where the code comes from](#where-the-code-comes-from)
 
 ## Library profile
 
@@ -68,3 +69,17 @@ Internal invariants are asserted with `MNAV_ASSERT` (`src/invariant.h`): on in b
 ## Testing
 
 Tests pin promised outputs, not implementation: tile bytes of a few golden scenes by hash, stored tiles in the current formats (`test/stored_tiles.h`), the refusal of tiles in format 1 (`test/stored_format1.h`), and query and avoidance results by hash, compared on every CI cell. Fuzz targets cover the tile and flight tile loaders, bake input, queries, the searches over a whole navmesh, avoidance, grid flow fields, the exact shortest path against the A* search, flight queries and the tile cache's coder. A test-only harness compares paths and reachability with Recast and Detour (`test/differential/`). See [checks.md](../operations/checks.md).
+
+## Where the code comes from
+
+These files are altered versions of other projects' code. Each opens with both copyright lines, both license identifiers, and what is theirs and what is ours.
+
+| Source and license | Files in `src/` |
+|---|---|
+| RVO2 and RVO2-3D, Apache License 2.0 (`LICENSES/Apache-2.0-rvo2.txt`) | `orca.c`, `orca3.c`, `obstacle.c`; in `avoidance.c` and `avoidance3.c` the order of an agent's solve |
+| Recast, zlib license (`LICENSES/Zlib-recastnavigation.txt`) | `raster.c` (the walk over cells), `filter.c`, `compact.c`, `erode.c`, `region.c`, `contour.c`, `holes.c`, `planar.c`, `triangulate.c`, `polymesh.c`, `border_vertices.c`, `detail.c`, `height_patch.c` |
+| Detour, the same license and text | `funnel.c` (the pull), `surface.c`, `corridor.c` (the merges), `spatial.c` (the wall search), `steer.c` (turn anticipation), `polygon_tree.c` |
+
+The rest is this library's own code, some of it written from published methods, which the files name: Polyanya in `shortest.c`, HPA* in `hierarchy.c`, jump point search in `grid.c`, Ramalingam and Reps in `flow_repair.c`, Lazy Theta* in `flight_search.c`, SplitMix64 in `spatial.c`. `lz.c` writes LZ4's block format with its own coder. The differential harness fetches Recast and Detour when it is built; nothing of theirs is linked into the library or shipped with it.
+
+Whoever passes the library on, as source or inside a program, passes on `LICENSE` and both texts with it. `cmake --install` puts all three in `share/licenses/maul-nav/`, and the package test checks that they are there. A change that takes code from outside adds the notice and the text in the same pull request.
